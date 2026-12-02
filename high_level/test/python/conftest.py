@@ -113,8 +113,8 @@ def mock_stub():
 @pytest.fixture
 def robot(mock_stub):
     """A RobotClient whose channel and stub are fully mocked."""
-    with patch("dobot_quad.robot_client.grpc.insecure_channel") as mock_channel, \
-         patch("dobot_quad.robot_client.pb_grpc.gRPCServiceStub") as mock_stub_cls, \
+    with patch("dobot_quad.transport.grpc.insecure_channel") as mock_channel, \
+         patch("dobot_quad.transport.pb_grpc.gRPCServiceStub") as mock_stub_cls, \
          patch("dobot_quad.robot_client.time.sleep") as mock_sleep:
         mock_stub_cls.return_value = mock_stub
         mock_channel.return_value = MagicMock()
