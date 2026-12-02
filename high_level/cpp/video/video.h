@@ -6,14 +6,13 @@
 // Pulling, decoding and muxing are up to your own player or vision code.
 //
 // Headers of this feature:
-//   video/video_client.h  client.video() - include this one when you drive the
-//                         camera through the robot client (needs gRPC)
+//   client/video.h        dobot_quad::client::Video - camera control through
+//                         the compiled client
 //   video/video.h         this file: the whole module, gRPC-free
 //   video/video_error.h   the exception types thrown by the module
 //
 // Usage (through the robot client):
-//   #include "robot_client.h"
-//   #include "video/video_client.h"
+//   #include "dobot_quad/client/robot.h"
 //
 //   robot::Client client("192.168.5.2:50051");
 //
