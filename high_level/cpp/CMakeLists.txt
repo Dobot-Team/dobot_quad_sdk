@@ -1,15 +1,23 @@
-cmake_minimum_required(VERSION 3.10)
-project(grpc_client_examples)
+cmake_minimum_required(VERSION 3.16)
+project(dobot_quad_cpp LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 14)
+option(DOBOT_QUAD_WITH_GRPC "Build the gRPC high-level client examples" ON)
+option(DOBOT_QUAD_BUILD_TESTS "Build the C++ capability tests" ON)
+option(DOBOT_QUAD_BUILD_EXAMPLES "Build the C++ capability demos" ON)
+
+if(DOBOT_QUAD_WITH_GRPC)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GRPC REQUIRED grpc++ grpc)
 pkg_check_modules(PROTOBUF REQUIRED protobuf)
+# Homebrew protobuf (and newer Linux protobuf) require Abseil headers.
+pkg_check_modules(ABSL absl_base)
 
 find_package(Threads REQUIRED)
+link_directories(${GRPC_LIBRARY_DIRS} ${PROTOBUF_LIBRARY_DIRS} ${ABSL_LIBRARY_DIRS})
 
 find_program(GRPC_CPP_PLUGIN grpc_cpp_plugin REQUIRED)
 
@@ -24,6 +32,9 @@ if(GRPC_INCLUDE_DIRS)
 endif()
 if(PROTOBUF_INCLUDE_DIRS)
     add_compile_options("-I${PROTOBUF_INCLUDE_DIRS}")
+endif()
+if(ABSL_INCLUDE_DIRS)
+    add_compile_options("-I${ABSL_INCLUDE_DIRS}")
 endif()
 
 set(PROTO_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/proto")
@@ -79,47 +90,71 @@ target_link_libraries(proto_lib PUBLIC
     Threads::Threads
 )
 
-add_executable(e1_get_available_motions e1_get_available_motions.cpp)
-target_link_libraries(e1_get_available_motions PRIVATE proto_lib)
+# Client-facing compiled library: transport + state/motion/config/led/video.
+add_library(dobot_quad_client STATIC
+  client/src/transport.cc
+  client/src/state.cc
+  client/src/motion.cc
+  client/src/config.cc
+  client/src/led.cc
+  client/src/video.cc
+  client/src/robot.cc
+)
+target_include_directories(dobot_quad_client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/client/include ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(dobot_quad_client PUBLIC proto_lib)
+target_compile_features(dobot_quad_client PUBLIC cxx_std_17)
 
-add_executable(e2_get_current_state e2_get_current_state.cpp)
-target_link_libraries(e2_get_current_state PRIVATE proto_lib)
-
-add_executable(e3_auto_state_switch e3_auto_state_switch.cpp)
-target_link_libraries(e3_auto_state_switch PRIVATE proto_lib)
-
-add_executable(e4_velocity_sequence e4_velocity_sequence.cpp)
-target_link_libraries(e4_velocity_sequence PRIVATE proto_lib)
-
-add_executable(e5_robot_state e5_robot_state.cpp)
-target_link_libraries(e5_robot_state PRIVATE proto_lib)
-
-add_executable(e6_balance_motions e6_balance_motions.cpp)
-target_link_libraries(e6_balance_motions PRIVATE proto_lib)
-
-add_executable(e7_line_walk e7_line_walk.cpp)
-target_link_libraries(e7_line_walk PRIVATE proto_lib)
-
-add_executable(e8_rotation e8_rotation.cpp)
-target_link_libraries(e8_rotation PRIVATE proto_lib)
-
-add_executable(e9_combo_sequence e9_combo_sequence.cpp)
-target_link_libraries(e9_combo_sequence PRIVATE proto_lib)
-
-add_executable(e10_config_demo e10_config_demo.cpp)
-target_link_libraries(e10_config_demo PRIVATE proto_lib)
-
-add_executable(e11_led_control e11_led_control.cpp)
-target_link_libraries(e11_led_control PRIVATE proto_lib)
+endif()
 
 # ---------------------------------------------------------------------------
-# robot.video - wireless camera video (header-only, no extra dependency)
-#
-# Pure headers: POSIX sockets plus std::thread, no grpc / protobuf. There is no
-# library to link; e12 needs the gRPC client and threads, nothing else.
+# Basic capabilities: contracts / IO / motion / robot (no arbiter yet).
+# No gRPC or DDS: in-memory fakes keep it buildable on macOS and in CI.
 # ---------------------------------------------------------------------------
-add_executable(e12_video_stream e12_video_stream.cpp)
-target_link_libraries(e12_video_stream PRIVATE proto_lib Threads::Threads)
+add_library(dobot_quad_capabilities STATIC
+  src/action_backend.cc
+  src/trajectory.cc
+  src/balance.cc
+)
+target_include_directories(dobot_quad_capabilities PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_features(dobot_quad_capabilities PUBLIC cxx_std_17)
+target_compile_options(dobot_quad_capabilities PRIVATE -Wall -Wextra)
 
-add_executable(kill_robot kill_robot.cpp)
-target_link_libraries(kill_robot PRIVATE proto_lib)
+if(DOBOT_QUAD_BUILD_TESTS)
+  enable_testing()
+  foreach(name contracts io motion grpc_adapter polling_state)
+    add_executable(test_${name} tests/test_${name}.cc)
+    target_link_libraries(test_${name} PRIVATE dobot_quad_capabilities)
+    add_test(NAME test_${name} COMMAND test_${name})
+  endforeach()
+endif()
+
+if(DOBOT_QUAD_BUILD_EXAMPLES AND DOBOT_QUAD_WITH_GRPC)
+  set(DOBOT_QUAD_EXAMPLES
+    state/list_motions
+    state/current_state
+    state/switch_state
+    state/telemetry
+    state/config
+    motion/walk_sequence
+    motion/follow_trajectory
+    motion/velocity_sequence
+    motion/line_walk
+    motion/rotation
+    motion/combo_sequence
+    motion/balance_sequence
+    motion/balance_monitor
+    io/led
+    io/video
+    system/estop
+    system/kill_robot
+  )
+  foreach(example ${DOBOT_QUAD_EXAMPLES})
+    get_filename_component(name ${example} NAME)
+    add_executable(${name} examples/${example}.cpp)
+    target_link_libraries(${name} PRIVATE
+      dobot_quad_client
+      dobot_quad_capabilities
+      Threads::Threads)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+  endforeach()
+endif()
