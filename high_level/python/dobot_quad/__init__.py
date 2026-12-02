@@ -39,6 +39,18 @@ from dobot_quad.video import (
     VideoError,
     VideoTimeoutError,
 )
+from dobot_quad.errors import Error, ErrorCode
+from dobot_quad.contracts import (
+    CommandKind,
+    Decision,
+    DecisionResult,
+    MotionCommand,
+    RobotState,
+    Source,
+    Trajectory,
+    Waypoint,
+)
+from dobot_quad.client import Robot
 
 
 __all__ = [
@@ -60,4 +72,16 @@ __all__ = [
     "VideoConnectionError",
     "VideoError",
     "VideoTimeoutError",
+    # capabilities
+    "Robot",
+    "Error",
+    "ErrorCode",
+    "CommandKind",
+    "Decision",
+    "DecisionResult",
+    "MotionCommand",
+    "RobotState",
+    "Source",
+    "Trajectory",
+    "Waypoint",
 ]

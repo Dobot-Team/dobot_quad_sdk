@@ -37,6 +37,7 @@ from enum import IntEnum
 from dataclasses import dataclass
 from typing import List, Optional, Tuple, Union
 
+from .errors import Error, ErrorCode
 from .proto import grpc_service_pb2 as pb
 from .proto import grpc_service_pb2_grpc as pb_grpc
 
@@ -432,12 +433,22 @@ def resolve_rotate_direction(direction):
 class RobotClient:
     """Simple client for the robot gRPC service."""
 
-    def __init__(self, addr="192.168.5.2:50051"):
-        self.channel = grpc.insecure_channel(addr)
-        self.stub = pb_grpc.gRPCServiceStub(self.channel)
+    def __init__(self, addr="192.168.5.2:50051", fail_fast=False):
+        from dobot_quad.transport import Transport
+        self._transport = Transport(addr)
+        self._fail_fast = bool(fail_fast)
+        if self._fail_fast and not self._transport.wait_ready(3.0):
+            self._transport.close()
+            print(f"Not connected to robot at {addr} (3s timeout)", file=sys.stderr)
+            raise ConnectionError(f"robot not reachable: {addr}")
+        self.channel = self._transport.channel
+        self.stub = self._transport.stub
         # 视频子系统需要裸 IP（RTSP :8554 / go2rtc :1984 / GControll :22000）
-        self._host = str(addr).rsplit(":", 1)[0].strip("[]")
+        self._host = self._transport.host
         self._video_manager = None
+        self._timeout = 10.0
+        self._stream_timeout = 600.0
+        self.last_error = Error()
         # Seed local state from server, then ensure OA is on.
         # We track these locally because GetRobotState is eventually
         # consistent and may return stale values right after a Set* RPC.
@@ -446,19 +457,41 @@ class RobotClient:
         self._obstacle_avoidance = True
         self._robot_type = None
         self._led_cache: dict[Leg, tuple[int, int, int, int]] = {}
+        self._progress_callback = None
         # self.set_obstacle_avoidance(True)
 
     # =================================================================
     # Core RPC: Query
     # =================================================================
 
+    def set_progress_callback(self, callback):
+        self._progress_callback = callback
+
+    def _set_error(self, code: ErrorCode, message: str, rpc_status: str = "",
+                   motion_id: str = "", robot_state: str = "") -> None:
+        self.last_error = Error(code, message, rpc_status, motion_id, robot_state)
+
     def get_motions(self):
         """Get available motions."""
-        return self.stub.GetAvailableMotions(pb.GetMotionsRequest())
+        try:
+            response = self.stub.GetAvailableMotions(pb.GetMotionsRequest(), timeout=self._timeout)
+        except grpc.RpcError as exc:
+            self._set_error(ErrorCode.TIMEOUT if exc.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+                            else ErrorCode.RPC_FAILED, str(exc.details()), exc.code().name)
+            raise
+        self._set_error(ErrorCode.OK, "")
+        return response
 
     def get_state(self):
         """Get current robot state."""
-        return self.stub.GetRobotState(pb.GetRobotStateRequest())
+        try:
+            response = self.stub.GetRobotState(pb.GetRobotStateRequest(), timeout=self._timeout)
+        except grpc.RpcError as exc:
+            self._set_error(ErrorCode.TIMEOUT if exc.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+                            else ErrorCode.RPC_FAILED, str(exc.details()), exc.code().name)
+            raise
+        self._set_error(ErrorCode.OK, "")
+        return response
 
     def get_current_state_name(self) -> str:
         """Get just the current FSM state name string."""
@@ -497,7 +530,7 @@ class RobotClient:
     def set_speed_ratio(self, ratio: int):
         """Set speed ratio [10-100]."""
         ratio = clamp_speed_ratio(ratio)
-        resp = self.stub.SetSpeedRatio(pb.SetSpeedRatioRequest(speed_ratio=ratio))
+        resp = self.stub.SetSpeedRatio(pb.SetSpeedRatioRequest(speed_ratio=ratio), timeout=self._timeout)
         self._speed_ratio = resp.current_speed_ratio
         return resp
 
@@ -778,15 +811,23 @@ class RobotClient:
                         m.parameters.add(key=k, string_value=v)
 
         req = pb.ExecuteSequenceRequest(sequence=seq, immediate_start=True)
+        if self._fail_fast and not self._transport.wait_ready(3.0):
+            self._set_error(ErrorCode.NOT_CONNECTED, f"not connected to robot at {self._transport.addr}")
+            print(f"Not connected: {self._transport.addr}")
+            return None
         print("Running... (Ctrl+C to stop)")
 
         last_line = ""
         try:
-            for p in self.stub.ExecuteSequence(req):
+            for p in self.stub.ExecuteSequence(req, timeout=self._stream_timeout):
+                if self._progress_callback is not None:
+                    self._progress_callback(p)
                 if p.is_final:
                     if not p.success:
+                        self._set_error(ErrorCode.MOTION_FAILED, p.message, "", p.current_motion_id, p.current_state)
                         print(f"Error: {p.message}")
                     else:
+                        self._set_error(ErrorCode.OK, "")
                         print("Done.")
                     return p
                 if show_progress:
@@ -804,8 +845,11 @@ class RobotClient:
             return None
         except grpc.RpcError as e:
             if e.code() == grpc.StatusCode.CANCELLED:
+                self._set_error(ErrorCode.MOTION_REJECTED, "cancelled", e.code().name)
                 print("Cancelled.")
             else:
+                code = ErrorCode.TIMEOUT if e.code() == grpc.StatusCode.DEADLINE_EXCEEDED else ErrorCode.RPC_FAILED
+                self._set_error(code, str(e.details()), e.code().name)
                 print(f"RPC error: {e.code().name} - {e.details()}")
             return None
         return None
@@ -1372,7 +1416,7 @@ class RobotClient:
         if self._video_manager is not None:
             self._video_manager.close_all()
             self._video_manager = None
-        self.channel.close()
+        self._transport.close()
 
     def __enter__(self):
         return self
