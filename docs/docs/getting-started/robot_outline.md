@@ -5,9 +5,10 @@ motor numbers and their physical positions.
 
 ![Front and rear camera positions with their numbers](../assets/robot_front_cameras_en.png)
 
-!!! note "About these figures"
-    The markings only show how the numbers map to positions; actual mounting positions
-    follow the product.
+**Note: About these figures**
+
+The markings only show how the numbers map to positions; actual mounting positions
+follow the product.
 
 ---
 
@@ -26,10 +27,11 @@ they only differ in their numbers.
 | Front | Depth camera (with RGB) | `camera2` | not streamed |
 | Rear | Depth camera (with RGB) | `camera3` | not streamed |
 
-!!! warning "Two independent numbering schemes"
-    The **DDS topic index** and the **RTSP stream name** are independent —
-    do not infer one from the other (on this model they happen to be offset by 1:
-    RTSP `camera1` ↔ DDS `camera0`).
+**Warning: Two independent numbering schemes**
+
+The **DDS topic index** and the **RTSP stream name** are independent —
+do not infer one from the other (on this model they happen to be offset by 1:
+RTSP `camera1` ↔ DDS `camera0`).
 
 ### Topics
 

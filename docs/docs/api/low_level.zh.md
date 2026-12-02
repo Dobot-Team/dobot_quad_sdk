@@ -55,6 +55,14 @@ DDS 的 QoS (Quality of Service) 配置决定了数据传输的可靠性和性�
 
 ## 三、示例程序详解
 
+每个示例都有 Python 版本（`low_level/python/`）和 C++ 版本
+（`low_level/cpp/`）。C++ 示例构建：
+
+```bash
+cmake -S low_level/cpp -B low_level/cpp/build
+cmake --build low_level/cpp/build -j
+```
+
 ### E1: RGB 图像订阅
 
 **文件**: `low_level/python/e1_rgb_image_sub.py`
@@ -277,12 +285,10 @@ python3 e2_depth_image_sub.py
 
 ```bash
 # 推荐方法：使用 kill_robot 工具
-cd high_level/python
-python3 kill_robot.py 192.168.5.2:50051
+python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # 或使用 C++ 版本
-cd high_level/cpp/build
-./kill_robot 192.168.5.2:50051
+./build/cpp-sdk/kill_robot 192.168.5.2:50051
 ```
 
 `kill_robot` 工具会安全地将机器人切换到 PASSIVE 状态并终止控制器进程。详见 [安全关闭章节](../../getting-started/quickstart/#_6)。
@@ -770,12 +776,10 @@ python3 e8_voice_sub.py
 
 ```bash
 # Python 版本（推荐）
-cd high_level/python
-python3 kill_robot.py 192.168.5.2:50051
+python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++ 版本
-cd high_level/cpp/build
-./kill_robot 192.168.5.2:50051
+./build/cpp-sdk/kill_robot 192.168.5.2:50051
 ```
 
 `kill_robot` 工具会安全地：

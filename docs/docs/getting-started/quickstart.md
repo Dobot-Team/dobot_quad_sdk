@@ -12,28 +12,28 @@ Make sure you have completed the [Installation](installation.md) guide.
 
 ```bash
 # High-level (Python)
-cd high_level/python
-python3 examples/e1_get_available_motions.py
-python3 examples/e3_auto_state_switch.py
+python3 high_level/python/examples/state/list_motions.py <robot-ip:port>
+python3 high_level/python/examples/state/current_state.py <robot-ip:port>
+python3 high_level/python/examples/motion/walk_sequence.py <robot-ip:port>
 ```
 
 ### C++
 
 ```bash
 # High-level (C++)
-cd high_level/cpp/build
-./e1_get_available_motions
+./build/cpp-sdk/list_motions <robot-ip:port>
+./build/cpp-sdk/current_state <robot-ip:port>
+./build/cpp-sdk/walk_sequence <robot-ip:port>
 ```
 
-Camera examples live in the same directory (`./e12_video_stream --pull`). The
-video feature is header-only: `#include "video/video_client.h"` next to
-`robot_client.h` and link `Threads::Threads` - see
-[Camera Video Streaming](../api/high_level.md#215-camera-video-streaming).
+High-level examples require gRPC and a robot/mock. Video control returns an RTSP
+URI; see the [High-Level API](../api/high_level.md#video).
 
 ## 3. Running Low-Level Examples
 
-!!! note "DDS Environment Required"
-    Make sure `CYCLONEDDS_URI` environment variable is set before running low-level examples.
+**Note: DDS Environment Required**
+
+Make sure `CYCLONEDDS_URI` environment variable is set before running low-level examples.
 
 ```bash
 cd low_level/python
@@ -46,18 +46,17 @@ Before using low-level motor control (E9), you **must** stop the robot's main co
 
 ```bash
 # Python
-cd high_level/python
-python3 examples/kill_robot.py 192.168.5.2:50051
+python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++
-cd high_level/cpp/build
-./kill_robot 192.168.5.2:50051
+./build/cpp-sdk/kill_robot 192.168.5.2:50051
 ```
 
 This will: switch to PASSIVE state → wait 5 s → terminate controller processes.
 
-!!! warning "Important"
-    Required before low-level motor control (E9). Ensure the robot is in a safe position first.
+**Warning: Important**
+
+Required before low-level motor control (E9). Ensure the robot is in a safe position first.
 
 ## Next Steps
 

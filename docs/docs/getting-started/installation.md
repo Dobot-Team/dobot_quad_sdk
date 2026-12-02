@@ -26,14 +26,15 @@ cd high_level/python
 pip install .          # or pip install -e . for development
 ```
 
-!!! warning "Upgrade pip first on Ubuntu 22.04"
-    The pip shipped with Ubuntu 22.04 (22.0.2) is too old to read the project
-    metadata:
+**Warning: Upgrade pip first on Ubuntu 22.04**
 
-    ```bash
-    python3 -m pip install -U pip     # need pip 23 or newer
-    cd high_level/python && pip install .
-    ```
+The pip shipped with Ubuntu 22.04 (22.0.2) is too old to read the project
+metadata:
+
+```bash
+python3 -m pip install -U pip     # need pip 23 or newer
+cd high_level/python && pip install .
+```
 
 ### C++
 
@@ -45,8 +46,9 @@ cmake .. && make -j
 
 ## 3. Low-Level Setup (DDS)
 
-!!! warning "Wired Connection Required"
-    DDS only works over **wired** Ethernet (`192.168.5.0/24`).
+**Warning: Wired Connection Required**
+
+DDS only works over **wired** Ethernet (`192.168.5.0/24`).
 
 ### Install DDS Middleware
 

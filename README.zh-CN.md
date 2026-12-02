@@ -23,7 +23,7 @@
 
 ### 环境要求
 
-- **系统**: Ubuntu 22.04
+- **系统**: Ubuntu 22.04；macOS 13+ 可跑高层 C++/Python（底层 DDS 仍仅 Linux）
 - **Python**: 3.10+, **CMake**: 3.16+, **编译器**: GCC/G++ 9+
 - **OpenCV**: 4.5.4 (测试版本)
 
@@ -49,8 +49,48 @@ pip install .          # 开发模式: pip install -e .
 
 ```bash
 sudo apt-get install -y libgrpc++-dev protobuf-compiler-grpc libprotobuf-dev pkg-config
-cd high_level/cpp && mkdir -p build && cd build
-cmake .. && make -j
+cmake -S high_level/cpp -B high_level/cpp/build -DDOBOT_QUAD_WITH_GRPC=ON
+cmake --build high_level/cpp/build -j
+```
+
+构建 `dobot_quad_client` 库和 `high_level/cpp/examples/` 下的示例。
+
+#### 高层 SDK API
+
+一个 `Robot` 统一暴露 `state()`、`motion()`、`config()`、`led()`、`video()`。
+
+**C++：**
+
+```cpp
+#include "dobot_quad/robot.h"
+
+dobot_quad::Robot robot("192.168.5.2:50051");
+robot.config().set_speed_ratio(10);
+robot.config().set_obstacle_avoidance(true);
+robot.motion().walk_forward(0.2f);
+```
+
+**Python：**
+
+```python
+from dobot_quad import Robot
+
+with Robot("192.168.5.2:50051") as robot:
+    robot.config.set_speed_ratio(10)
+    robot.config.set_obstacle_avoidance(True)
+    robot.motion.walk_forward(0.2)
+```
+
+进度回调：
+
+```cpp
+robot.on_progress([](const dobot_quad::Progress& p) {
+  // p.current_index / p.total_motions / p.motion_id / p.state / p.is_final
+});
+```
+
+```python
+robot.on_progress(lambda p: print(p.current_index, p.motion_id, p.state))
 ```
 
 #### 底层控制层 (DDS)
@@ -97,14 +137,21 @@ cyclonedds ps   # 验证
 ## 运行示例
 
 ```bash
-# 高层控制 (Python)
-cd high_level/python
-python3 examples/e1_get_available_motions.py
-python3 examples/e3_auto_state_switch.py
+# 高层控制 (Python) - 按领域分组
+python3 high_level/python/examples/state/list_motions.py <robot-ip:port>
+python3 high_level/python/examples/state/current_state.py <robot-ip:port>
+python3 high_level/python/examples/motion/walk_sequence.py <robot-ip:port>
+python3 high_level/python/examples/motion/line_walk.py <robot-ip:port> 0 0.2
+python3 high_level/python/examples/io/led.py <robot-ip:port>
+python3 high_level/python/examples/system/estop.py <robot-ip:port>
 
 # 高层控制 (C++)
 cd high_level/cpp/build
-./e1_get_available_motions
+./list_motions <robot-ip:port>
+./current_state <robot-ip:port>
+./line_walk <robot-ip:port> 0 0.2
+./balance_sequence <robot-ip:port>
+./estop <robot-ip:port>
 
 # 底层控制（需先配置 DDS 环境）
 export CYCLONEDDS_URI=file://$(pwd)/cyclonedds.xml
@@ -130,6 +177,39 @@ export CYCLONEDDS_URI=file:///root/dobot_quad_sdk/cyclonedds.xml
 ```
 
 ---
+
+## 数据与网络边界
+
+SDK 刻意把 **控制、视频、传感器数据** 分开：
+
+| 链路 | 传输 | 默认端口 | 有线 | Wi-Fi | 当前 SDK 覆盖 |
+|---|---|---|---|---|---|
+| 状态 / 运动 / 配置 / LED / 急停 | gRPC | `50051` | 可以 | 可以 | 是 |
+| 视频控制（`open` / `close`） | gRPC + RTSP 控制 | `50051` | 可以 | 取决于媒体端口 | 是 |
+| 视频媒体（H.264/H.265） | RTSP / RTP | `8554` | 可以 | 端口通才行 | 只返回 URI，播放器取流 |
+| 视频状态接口 | HTTP | `1984` | 可以 | 端口通才行 | 视频管理器使用 |
+| IMU / 关节 / 电池 / 相机 / 音频 | DDS | - | 可以 | 不行 | 仅底层 |
+| 选装背包相机 / 雷达 | 背包专用 | - | 取决于背包 | 取决于背包 | **暂不属于基础 SDK** |
+
+关键规则：
+
+- Wi-Fi 是 **gRPC 控制链路**，不是 DDS 链路；
+- `video.open()` 返回 RTSP 地址，不通过 gRPC 传输视频；
+- Wi-Fi 下如果 `8554`/`1984` 不通，video 会报 `port_unreachable`，但不影响 motion；
+- 基础 SDK 只描述本体已有的传感器，不能假设每台机器都有背包传感器。
+
+### 选装背包
+
+机器人可以选装背包，背包上会额外带相机、雷达等设备。这些设备
+**不在基础本体上**，当前基础 SDK 也不提供对应接口。
+
+对带背包的机器人：
+
+- 背包相机/雷达的 topic、frame 属于背包包，不应塞进基础 `CameraId` 或底层 DDS 集合；
+- 不要把背包相机静默映射成基础相机 ID；
+- 背包应作为独立能力集，拥有自己的 DDS topic、流地址和生命周期；
+- 基础 `state`/`motion` 仍然有效，背包数据是增量；
+- 每个背包传感器新增独立 adapter / capability contract，不要用可选字段无限扩展基础 `Robot` API。
 
 ## 架构
 
@@ -173,12 +253,37 @@ SDK 提供两层独立的控制接口，均支持 C++ 和 Python：
 
 ---
 
+## 软件急停与限制
+
+```cpp
+robot.estop();        // PASSIVE
+robot.clear_estop();  // READY（仅 PASSIVE 有效）
+robot.motion().set_state("balance_stand");
+```
+
+```python
+robot.estop()
+robot.clear_estop()
+robot.motion.set_state("balance_stand")
+```
+
+`estop()` 是软件 passive，不是硬件急停。当前 controller 需要第二次
+`clear_estop()` 才能离开 PASSIVE。
+
+走路前必须确认速度比：
+
+```bash
+./config <robot-ip:port>
+```
+
+如果读回不是请求值（例如 10），不要跑运动。本 SDK 不含安全仲裁；
+同一时间只运行一个客户端，并保持硬件急停在手边。
+
 ## 安全关闭机器人主控程序
 
 ```bash
 # Python
-cd high_level/python
-python3 examples/kill_robot.py 192.168.5.2:50051
+python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++
 cd high_level/cpp/build

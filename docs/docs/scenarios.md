@@ -3,17 +3,18 @@
 A few common tasks, walked through end to end: get the address, see the picture,
 hand the frames to your own algorithm.
 
-!!! note "Before you start"
-    1. **The Python SDK is installed**: `cd high_level/python && pip install .` (use
-       `pip install -e .` while developing). See the
-       [Installation guide](getting-started/installation.md); without it `import dobot_quad`
-       raises `ModuleNotFoundError`. On Ubuntu 22.04 run `python3 -m pip install -U pip`
-       first, otherwise pip installs an empty package. For C++ you only need the
-       repository and a compiler.
-    2. **The robot is reachable**: check with `ping <robot-ip>` and replace the
-       `192.168.5.2` used in the examples with your own address.
-    3. **OpenCV for the windows**: `pip install opencv-python` (the SDK itself does not
-       depend on it).
+**Note: Before you start**
+
+1. **The Python SDK is installed**: `cd high_level/python && pip install .` (use
+   `pip install -e .` while developing). See the
+   [Installation guide](getting-started/installation.md); without it `import dobot_quad`
+   raises `ModuleNotFoundError`. On Ubuntu 22.04 run `python3 -m pip install -U pip`
+   first, otherwise pip installs an empty package. For C++ you only need the
+   repository and a compiler.
+2. **The robot is reachable**: check with `ping <robot-ip>` and replace the
+   `192.168.5.2` used in the examples with your own address.
+3. **OpenCV for the windows**: `pip install opencv-python` (the SDK itself does not
+   depend on it).
 
 ---
 
@@ -44,11 +45,12 @@ print(uri)
 address is ready to play right away and there is nothing to poll. Release the camera
 with `robot.video.close(camera)` when you are done.
 
-!!! note "One extra header for C++"
-    Besides `#include "robot_client.h"`, add `#include "video/video_client.h"` and link
-    `Threads::Threads` (the module is header-only, so there is no other library).
-    Python needs no extra header; only the display code below needs OpenCV
-    (`pip install opencv-python`).
+**Note: One extra header for C++**
+
+Besides `#include "robot_client.h"`, add `#include "video/video_client.h"` and link
+`Threads::Threads` (the module is header-only, so there is no other library).
+Python needs no extra header; only the display code below needs OpenCV
+(`pip install opencv-python`).
 
 ### 2. What to display it with
 
@@ -61,160 +63,162 @@ The address is a plain RTSP URL, so anything you already have can open it:
 | OpenCV (inside your program) | `cv2.VideoCapture(uri, cv2.CAP_FFMPEG)`, **set the low-latency options first** (see the tip below) |
 | VLC / GStreamer | Open a network stream and paste the address |
 
-!!! tip "OpenCV: set the low-latency options, otherwise the picture lags"
-    OpenCV only takes decoder options through an environment variable, and it has to be set
-    **before** the `VideoCapture` is created:
+**Tip: OpenCV: set the low-latency options, otherwise the picture lags**
 
-    ```python
-    import os
+OpenCV only takes decoder options through an environment variable, and it has to be set
+**before** the `VideoCapture` is created:
 
-    os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
-        "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|max_delay;0"
-        "|reorder_queue_size;0|probesize;32|analyzeduration;0")
-    ```
+```python
+import os
 
-    In C++ the same variable: `setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "<the string above>", 1);`
-    With a player instead, the equivalent is
-    `ffplay -rtsp_transport tcp -fflags nobuffer -flags low_delay <uri>`.
+os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
+    "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|max_delay;0"
+    "|reorder_queue_size;0|probesize;32|analyzeduration;0")
+```
+
+In C++ the same variable: `setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "<the string above>", 1);`
+With a player instead, the equivalent is
+`ffplay -rtsp_transport tcp -fflags nobuffer -flags low_delay <uri>`.
 
 ### 3. Complete code: both cameras in two windows
 
-=== "Python"
+**Python**
 
-    ```python
-    """Show both robot cameras in two windows. ESC or q quits early.
+```python
+"""Show both robot cameras in two windows. ESC or q quits early.
 
-    The low-latency options are already set: without them the picture lags noticeably.
-    """
-    import os
-    import sys
-    import time
+The low-latency options are already set: without them the picture lags noticeably.
+"""
+import os
+import sys
+import time
 
-    import cv2
+import cv2
 
-    from dobot_quad import CameraId, RobotClient
+from dobot_quad import CameraId, RobotClient
 
-    # Must be set before VideoCapture is created: OpenCV only takes decoder
-    # options through this environment variable.
-    os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
-        "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|max_delay;0"
-        "|reorder_queue_size;0|probesize;32|analyzeduration;0")
+# Must be set before VideoCapture is created: OpenCV only takes decoder
+# options through this environment variable.
+os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
+    "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|max_delay;0"
+    "|reorder_queue_size;0|probesize;32|analyzeduration;0")
 
-    ADDRESS = sys.argv[1] if len(sys.argv) > 1 else "192.168.5.2:50051"
-    SECONDS = float(sys.argv[2]) if len(sys.argv) > 2 else 30.0
+ADDRESS = sys.argv[1] if len(sys.argv) > 1 else "192.168.5.2:50051"
+SECONDS = float(sys.argv[2]) if len(sys.argv) > 2 else 30.0
 
-    robot = RobotClient(ADDRESS)
-    captures = {}
-    for camera, title in ((CameraId.FRONT_RGB, "Front RGB"), (CameraId.REAR_RGB, "Rear RGB")):
-        uri = robot.video.open(camera)      # blocks until the stream carries data
-        print(f"{title}: {uri}")
-        cap = cv2.VideoCapture(uri, cv2.CAP_FFMPEG)
-        if not cap.isOpened():
-            print(f"{title}: OpenCV cannot open the stream")
+robot = RobotClient(ADDRESS)
+captures = {}
+for camera, title in ((CameraId.FRONT_RGB, "Front RGB"), (CameraId.REAR_RGB, "Rear RGB")):
+    uri = robot.video.open(camera)      # blocks until the stream carries data
+    print(f"{title}: {uri}")
+    cap = cv2.VideoCapture(uri, cv2.CAP_FFMPEG)
+    if not cap.isOpened():
+        print(f"{title}: OpenCV cannot open the stream")
+        robot.video.close(camera)
+        continue
+    captures[camera] = (title, cap)
+
+deadline = time.monotonic() + SECONDS
+while captures and time.monotonic() < deadline:
+    for camera in list(captures):
+        title, cap = captures[camera]
+        ok, frame = cap.read()
+        if not ok:
+            print(f"{title}: stream stopped")
+            cap.release()
             robot.video.close(camera)
+            del captures[camera]
             continue
-        captures[camera] = (title, cap)
+        cv2.imshow(title, frame)
+    if cv2.waitKey(1) & 0xFF in (27, ord("q")):
+        break
 
-    deadline = time.monotonic() + SECONDS
-    while captures and time.monotonic() < deadline:
-        for camera in list(captures):
-            title, cap = captures[camera]
-            ok, frame = cap.read()
-            if not ok:
-                print(f"{title}: stream stopped")
-                cap.release()
-                robot.video.close(camera)
-                del captures[camera]
-                continue
-            cv2.imshow(title, frame)
-        if cv2.waitKey(1) & 0xFF in (27, ord("q")):
-            break
+cv2.destroyAllWindows()
+robot.video.close_all()
+robot.close()
+```
 
-    cv2.destroyAllWindows()
-    robot.video.close_all()
-    robot.close()
-    ```
+**C++**
 
-=== "C++"
+```cpp
+// two_cameras.cpp - show both robot cameras in two windows
+// build: robot_client.h + video/video_client.h, link proto_lib,
+//        Threads::Threads and OpenCV (see CMake snippet below)
+#include "robot_client.h"
+#include "video/video_client.h"   // adds client.video()
 
-    ```cpp
-    // two_cameras.cpp - show both robot cameras in two windows
-    // build: robot_client.h + video/video_client.h, link proto_lib,
-    //        Threads::Threads and OpenCV (see CMake snippet below)
-    #include "robot_client.h"
-    #include "video/video_client.h"   // adds client.video()
+#include <opencv2/opencv.hpp>
 
-    #include <opencv2/opencv.hpp>
+#include <cstdlib>
+#include <iostream>
+#include <map>
+#include <string>
 
-    #include <cstdlib>
-    #include <iostream>
-    #include <map>
-    #include <string>
+int main(int argc, char** argv)
+{
+    // Low latency: OpenCV reads this environment variable only, and it has to be
+    // set before the VideoCapture is created.
+    setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS",
+           "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|max_delay;0"
+           "|reorder_queue_size;0|probesize;32|analyzeduration;0", 1);
 
-    int main(int argc, char** argv)
-    {
-        // Low latency: OpenCV reads this environment variable only, and it has to be
-        // set before the VideoCapture is created.
-        setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS",
-               "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|max_delay;0"
-               "|reorder_queue_size;0|probesize;32|analyzeduration;0", 1);
+    const std::string address = argc > 1 ? argv[1] : "192.168.5.2:50051";
+    const double seconds = argc > 2 ? std::atof(argv[2]) : 30.0;
 
-        const std::string address = argc > 1 ? argv[1] : "192.168.5.2:50051";
-        const double seconds = argc > 2 ? std::atof(argv[2]) : 30.0;
+    robot::Client client(address);
 
-        robot::Client client(address);
+    std::map<robot::video::CameraId, cv::VideoCapture> captures;
+    for (auto camera : {robot::video::CameraId::FrontRgb, robot::video::CameraId::RearRgb}) {
+        const std::string uri = client.video().open(camera);   // blocks until data flows
+        std::cout << robot::video::camera_name(camera) << ": " << uri << std::endl;
 
-        std::map<robot::video::CameraId, cv::VideoCapture> captures;
-        for (auto camera : {robot::video::CameraId::FrontRgb, robot::video::CameraId::RearRgb}) {
-            const std::string uri = client.video().open(camera);   // blocks until data flows
-            std::cout << robot::video::camera_name(camera) << ": " << uri << std::endl;
-
-            if (!captures[camera].open(uri, cv::CAP_FFMPEG)) {
-                std::cerr << robot::video::camera_name(camera) << ": OpenCV cannot open it"
-                          << std::endl;
-                client.video().close(camera);
-                captures.erase(camera);
-            }
+        if (!captures[camera].open(uri, cv::CAP_FFMPEG)) {
+            std::cerr << robot::video::camera_name(camera) << ": OpenCV cannot open it"
+                      << std::endl;
+            client.video().close(camera);
+            captures.erase(camera);
         }
-
-        const double deadline = robot::video::monotonic_s() + seconds;
-        while (!captures.empty() && robot::video::monotonic_s() < deadline) {
-            for (auto it = captures.begin(); it != captures.end();) {
-                cv::Mat frame;
-                if (!it->second.read(frame) || frame.empty()) {
-                    std::cerr << robot::video::camera_name(it->first) << ": no frame" << std::endl;
-                    it->second.release();
-                    client.video().close(it->first);
-                    it = captures.erase(it);
-                    continue;
-                }
-                cv::imshow(robot::video::camera_name(it->first), frame);
-                ++it;
-            }
-            const int key = cv::waitKey(1) & 0xFF;
-            if (key == 27 || key == 'q') {
-                break;
-            }
-        }
-
-        cv::destroyAllWindows();
-        client.video().close_all();
-        return 0;
     }
-    ```
 
-    ```cmake
-    find_package(OpenCV REQUIRED)
-    find_package(Threads REQUIRED)
+    const double deadline = robot::video::monotonic_s() + seconds;
+    while (!captures.empty() && robot::video::monotonic_s() < deadline) {
+        for (auto it = captures.begin(); it != captures.end();) {
+            cv::Mat frame;
+            if (!it->second.read(frame) || frame.empty()) {
+                std::cerr << robot::video::camera_name(it->first) << ": no frame" << std::endl;
+                it->second.release();
+                client.video().close(it->first);
+                it = captures.erase(it);
+                continue;
+            }
+            cv::imshow(robot::video::camera_name(it->first), frame);
+            ++it;
+        }
+        const int key = cv::waitKey(1) & 0xFF;
+        if (key == 27 || key == 'q') {
+            break;
+        }
+    }
 
-    add_executable(two_cameras two_cameras.cpp)
-    target_link_libraries(two_cameras PRIVATE proto_lib Threads::Threads ${OpenCV_LIBS})
-    ```
+    cv::destroyAllWindows();
+    client.video().close_all();
+    return 0;
+}
+```
 
-    !!! tip "Without CMake"
-        `g++ -std=c++14 -O2 -I<repo>/high_level/cpp -I<build dir with the generated .pb.h> \
-        two_cameras.cpp libproto_lib.a -lgrpc++ -lgpr -lprotobuf -lpthread \
-        $(pkg-config --cflags --libs opencv4) -o two_cameras`
+```cmake
+find_package(OpenCV REQUIRED)
+find_package(Threads REQUIRED)
+
+add_executable(two_cameras two_cameras.cpp)
+target_link_libraries(two_cameras PRIVATE proto_lib Threads::Threads ${OpenCV_LIBS})
+```
+
+**Tip: Without CMake**
+
+`g++ -std=c++14 -O2 -I<repo>/high_level/cpp -I<build dir with the generated .pb.h> \
+two_cameras.cpp libproto_lib.a -lgrpc++ -lgpr -lprotobuf -lpthread \
+$(pkg-config --cflags --libs opencv4) -o two_cameras`
 
 ### 4. Run it
 
@@ -261,70 +265,71 @@ No window and no display - suitable for a headless PC, a container or a long-run
 service. The address works the same way, you just push every frame into your own
 pipeline instead of onto the screen.
 
-=== "Python"
+**Python**
 
-    ```python
-    """Grab frames from one camera and hand them to your own pipeline."""
-    import time
+```python
+"""Grab frames from one camera and hand them to your own pipeline."""
+import time
 
-    import cv2
+import cv2
 
-    from dobot_quad import CameraId, RobotClient
+from dobot_quad import CameraId, RobotClient
 
-    robot = RobotClient("192.168.5.2:50051")
-    uri = robot.video.open(CameraId.FRONT_RGB)   # rtsp://192.168.5.2:8554/camera1
-    print("playing:", uri)
+robot = RobotClient("192.168.5.2:50051")
+uri = robot.video.open(CameraId.FRONT_RGB)   # rtsp://192.168.5.2:8554/camera1
+print("playing:", uri)
 
-    cap = cv2.VideoCapture(uri, cv2.CAP_FFMPEG)
-    frames = 0
-    started = time.monotonic()
-    while time.monotonic() - started < 10.0:
-        ok, frame = cap.read()
-        if not ok:
-            break
-        frames += 1
-        # >>> your algorithm goes here, e.g. detect(frame) <<<
+cap = cv2.VideoCapture(uri, cv2.CAP_FFMPEG)
+frames = 0
+started = time.monotonic()
+while time.monotonic() - started < 10.0:
+    ok, frame = cap.read()
+    if not ok:
+        break
+    frames += 1
+    # >>> your algorithm goes here, e.g. detect(frame) <<<
 
-    cap.release()
-    robot.video.close(CameraId.FRONT_RGB)
-    robot.close()
-    print(f"{frames} frames in {time.monotonic() - started:.1f}s")
-    ```
+cap.release()
+robot.video.close(CameraId.FRONT_RGB)
+robot.close()
+print(f"{frames} frames in {time.monotonic() - started:.1f}s")
+```
 
-=== "C++"
+**C++**
 
-    ```cpp
-    #include "robot_client.h"
-    #include "video/video_client.h"
+```cpp
+#include "robot_client.h"
+#include "video/video_client.h"
 
-    #include <opencv2/opencv.hpp>
+#include <opencv2/opencv.hpp>
 
-    #include <iostream>
+#include <iostream>
 
-    int main()
-    {
-        robot::Client client("192.168.5.2:50051");
-        const std::string uri = client.video().open(robot::video::CameraId::FrontRgb);
-        std::cout << "playing: " << uri << std::endl;
+int main()
+{
+    robot::Client client("192.168.5.2:50051");
+    const std::string uri = client.video().open(robot::video::CameraId::FrontRgb);
+    std::cout << "playing: " << uri << std::endl;
 
-        cv::VideoCapture cap(uri, cv::CAP_FFMPEG);
-        const double deadline = robot::video::monotonic_s() + 10.0;
-        int frames = 0;
-        while (robot::video::monotonic_s() < deadline) {
-            cv::Mat frame;
-            if (!cap.read(frame) || frame.empty()) {
-                break;
-            }
-            ++frames;
-            // >>> your algorithm goes here, e.g. detect(frame) <<<
+    cv::VideoCapture cap(uri, cv::CAP_FFMPEG);
+    const double deadline = robot::video::monotonic_s() + 10.0;
+    int frames = 0;
+    while (robot::video::monotonic_s() < deadline) {
+        cv::Mat frame;
+        if (!cap.read(frame) || frame.empty()) {
+            break;
         }
-        cap.release();
-        client.video().close(robot::video::CameraId::FrontRgb);
-        std::cout << frames << " frames in 10 s" << std::endl;
-        return 0;
+        ++frames;
+        // >>> your algorithm goes here, e.g. detect(frame) <<<
     }
-    ```
+    cap.release();
+    client.video().close(robot::video::CameraId::FrontRgb);
+    std::cout << frames << " frames in 10 s" << std::endl;
+    return 0;
+}
+```
 
-!!! tip "Only want to record, not process?"
-    No code needed: use the ffmpeg line from step 2 above (`-c copy` copies the codec
-    stream as-is, without re-encoding).
+**Tip: Only want to record, not process?**
+
+No code needed: use the ffmpeg line from step 2 above (`-c copy` copies the codec
+stream as-is, without re-encoding).

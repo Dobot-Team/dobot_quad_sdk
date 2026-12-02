@@ -1,40 +1,30 @@
 # Dobot Quad SDK Documentation
 
-This directory contains the official documentation for the Dobot Quad SDK, built with MkDocs + Material theme, supporting both Chinese and English.
+This directory contains the official documentation for the Dobot Quad SDK,
+built with MkDocs + Material, in Chinese and English.
 
----
+## Local preview
 
-## Local Preview
+Open `docs/site/index.html` directly in a browser.
 
-Open `dobot_quad_sdk\docs\site\index.html` directly in your browser.
+## Build from source
 
-## Local Preview (Build from Source)
-
-If you need to build the static site yourself, follow these steps:
-
-### Install Dependencies
+Run from this `docs/` directory:
 
 ```bash
-$ pip install -r requirements.docs.txt
+pip install -r requirements.docs.txt
+mkdocs serve
 ```
 
-### Start Local Server
+Visit http://127.0.0.1:8000.
+
+Build static files:
 
 ```bash
-$ mkdocs serve
+python build_local.py
 ```
 
-Visit http://127.0.0.1:8000 to preview the documentation.
-
-### Build Static Files
-
-```bash
-$ python build_local.py
-```
-
-The build output is located in the `site/` directory.
-
----
+Output is written to `docs/site/`.
 
 ## References
 

@@ -26,15 +26,16 @@ cd high_level/python
 pip install .          # 开发模式: pip install -e .
 ```
 
-!!! warning "Ubuntu 22.04 上的 pip 要先升级"
-    系统自带的 pip 22.0.2 太老，读不出本项目的元数据，构建会**静默产出一个空的
-    `UNKNOWN-0.0.0`**（终端还显示 `Successfully installed UNKNOWN`），随后
-    `import dobot_quad` 依旧报 `ModuleNotFoundError`。先升级 pip 再装：
+**Warning: Ubuntu 22.04 上的 pip 要先升级**
 
-    ```bash
-    python3 -m pip install -U pip     # 需要 pip ≥ 23
-    cd high_level/python && pip install .
-    ```
+系统自带的 pip 22.0.2 太老，读不出本项目的元数据，构建会**静默产出一个空的
+`UNKNOWN-0.0.0`**（终端还显示 `Successfully installed UNKNOWN`），随后
+`import dobot_quad` 依旧报 `ModuleNotFoundError`。先升级 pip 再装：
+
+```bash
+python3 -m pip install -U pip     # 需要 pip ≥ 23
+cd high_level/python && pip install .
+```
 
 ### C++
 
@@ -46,8 +47,9 @@ cmake .. && make -j
 
 ## 三、底层控制环境部署（DDS）
 
-!!! warning "有线连接必需"
-    DDS 仅支持**有线**网络连接（`192.168.5.0/24`）。
+**Warning: 有线连接必需**
+
+DDS 仅支持**有线**网络连接（`192.168.5.0/24`）。
 
 ### 安装 DDS 中间件
 

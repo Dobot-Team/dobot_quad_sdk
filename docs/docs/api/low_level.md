@@ -55,6 +55,14 @@ Configuration file located at `low_level/python/config/dds_config.yaml`:
 
 ## 3. Example Programs
 
+Every example has a Python version in `low_level/python/` and a C++ version in
+`low_level/cpp/`. Build the C++ examples with:
+
+```bash
+cmake -S low_level/cpp -B low_level/cpp/build
+cmake --build low_level/cpp/build -j
+```
+
 ### E1: RGB Image Subscription
 
 **File**: `low_level/python/e1_rgb_image_sub.py`
@@ -274,12 +282,10 @@ How to stop the main control program (recommended using SDK tool):
 
 ```bash
 # Recommended: Use kill_robot tool
-cd high_level/python
-python3 kill_robot.py 192.168.5.2:50051
+python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # Or use C++ version
-cd high_level/cpp/build
-./kill_robot 192.168.5.2:50051
+./build/cpp-sdk/kill_robot 192.168.5.2:50051
 ```
 
 The `kill_robot` tool will safely switch the robot to PASSIVE state and terminate controller processes. See [shutdown section](../../getting-started/quickstart/#important-shutdown-robot-controller) for details.
@@ -766,12 +772,10 @@ Directly controlling motors without stopping the main program **WILL CAUSE SERIO
 
 ```bash
 # Python version (recommended)
-cd high_level/python
-python3 kill_robot.py 192.168.5.2:50051
+python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++ version
-cd high_level/cpp/build
-./kill_robot 192.168.5.2:50051
+./build/cpp-sdk/kill_robot 192.168.5.2:50051
 ```
 
 The `kill_robot` tool will safely:

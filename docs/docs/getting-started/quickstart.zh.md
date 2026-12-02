@@ -12,28 +12,28 @@
 
 ```bash
 # 高层控制 (Python)
-cd high_level/python
-python3 examples/e1_get_available_motions.py
-python3 examples/e3_auto_state_switch.py
+python3 high_level/python/examples/state/list_motions.py <robot-ip:port>
+python3 high_level/python/examples/state/current_state.py <robot-ip:port>
+python3 high_level/python/examples/motion/walk_sequence.py <robot-ip:port>
 ```
 
 ### C++
 
 ```bash
 # 高层控制 (C++)
-cd high_level/cpp/build
-./e1_get_available_motions
+./build/cpp-sdk/list_motions <robot-ip:port>
+./build/cpp-sdk/current_state <robot-ip:port>
+./build/cpp-sdk/walk_sequence <robot-ip:port>
 ```
 
-相机示例也在同一目录（`./e12_video_stream --pull`）。视频功能是纯头文件：在
-`robot_client.h` 旁边再 include 一个 `video/video_client.h`，链接时加
-`Threads::Threads` 即可，详见
-[视频流获取](../api/high_level.zh.md#15)。
+高层示例需要 gRPC + 机器人/mock。视频控制只返回 RTSP 地址，详见
+[高层 API](../api/high_level.zh.md#video)。
 
 ## 三、运行底层示例
 
-!!! note "需要 DDS 环境"
-    运行底层示例前确保设置了 `CYCLONEDDS_URI` 环境变量。
+**Note: 需要 DDS 环境**
+
+运行底层示例前确保设置了 `CYCLONEDDS_URI` 环境变量。
 
 ```bash
 export CYCLONEDDS_URI=file://$(pwd)/cyclonedds.xml
@@ -47,18 +47,17 @@ python3 e4_imu_state_sub.py
 
 ```bash
 # Python
-cd high_level/python
-python3 examples/kill_robot.py 192.168.5.2:50051
+python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++
-cd high_level/cpp/build
-./kill_robot 192.168.5.2:50051
+./build/cpp-sdk/kill_robot 192.168.5.2:50051
 ```
 
 执行流程：切换到 PASSIVE 状态 → 等待 5 秒 → 终止控制器进程。
 
-!!! warning "重要提示"
-    底层电机控制 (E9) 前必须执行。请确保机器人处于安全位置。
+**Warning: 重要提示**
+
+底层电机控制 (E9) 前必须执行。请确保机器人处于安全位置。
 
 ## 下一步
 
