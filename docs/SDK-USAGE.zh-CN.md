@@ -271,15 +271,15 @@ current_index / total_motions / motion_id / state / is_final / success / message
 C++：
 
 ```bash
-./build/cpp-sdk/list_motions <ip>
-./build/cpp-sdk/current_state <ip>
-./build/cpp-sdk/telemetry <ip>
-./build/cpp-sdk/config <ip>
-./build/cpp-sdk/line_walk <ip> 0 0.2
-./build/cpp-sdk/rotation <ip> 0 90
-./build/cpp-sdk/balance_monitor <ip>
-./build/cpp-sdk/led <ip>
-./build/cpp-sdk/video <ip>
+./build/cpp-sdk/bin/state/list_motions <ip>
+./build/cpp-sdk/bin/state/current_state <ip>
+./build/cpp-sdk/bin/state/telemetry <ip>
+./build/cpp-sdk/bin/state/config <ip>
+./build/cpp-sdk/bin/motion/line_walk <ip> 0 0.2
+./build/cpp-sdk/bin/motion/rotation <ip> 0 90
+./build/cpp-sdk/bin/motion/balance_monitor <ip>
+./build/cpp-sdk/bin/io/led <ip>
+./build/cpp-sdk/bin/io/video <ip>
 ```
 
 Python：

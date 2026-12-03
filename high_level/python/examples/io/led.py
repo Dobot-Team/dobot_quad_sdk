@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Blink all leg LEDs five times. Usage: led.py [robot-ip:port]"""
+"""Multicolor blink on all leg LEDs. Usage: led.py [robot-ip:port]"""
 from __future__ import annotations
 
 import os
@@ -13,14 +13,15 @@ from dobot_quad import Color, Robot
 
 def main() -> int:
     robot = Robot(sys.argv[1] if len(sys.argv) > 1 else "192.168.5.2:50051")
+    colors = [Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW,
+              Color.CYAN, Color.PURPLE, Color.WHITE]
     try:
-        for _ in range(5):
-            robot.led.set_all(Color.RED)
-            time.sleep(0.3)
-            robot.led.set_all(Color.BLUE)
-            time.sleep(0.3)
+        for _ in range(4):
+            for color in colors:
+                robot.led.set_all(color)
+                time.sleep(0.18)
         robot.led.reset()
-        print("LED blink complete (5 cycles).")
+        print("LED multicolor blink complete (4 cycles).")
     finally:
         robot.close()
     return 0

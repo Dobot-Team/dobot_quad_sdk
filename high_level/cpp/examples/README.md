@@ -15,11 +15,11 @@ Replace `<ip>` with the robot address, for example `192.168.5.2:50051`.
 ### State
 
 ```bash
-./build/cpp-sdk/list_motions <ip>
-./build/cpp-sdk/current_state <ip>
-./build/cpp-sdk/switch_state <ip> [state|action]
-./build/cpp-sdk/telemetry <ip>
-./build/cpp-sdk/config <ip>
+./build/cpp-sdk/bin/state/list_motions <ip>
+./build/cpp-sdk/bin/state/current_state <ip>
+./build/cpp-sdk/bin/state/switch_state <ip> [state|action]
+./build/cpp-sdk/bin/state/telemetry <ip>
+./build/cpp-sdk/bin/state/config <ip>
 ```
 
 `switch_state --help` lists valid states and atomic actions. Default target is
@@ -28,14 +28,14 @@ Replace `<ip>` with the robot address, for example `192.168.5.2:50051`.
 ### Motion
 
 ```bash
-./build/cpp-sdk/walk_sequence <ip>
-./build/cpp-sdk/follow_trajectory <ip>
-./build/cpp-sdk/velocity_sequence <ip>
-./build/cpp-sdk/line_walk <ip> [direction] [distance]
-./build/cpp-sdk/rotation <ip> [direction] [angle]
-./build/cpp-sdk/combo_sequence <ip>
-./build/cpp-sdk/balance_sequence <ip>
-./build/cpp-sdk/balance_monitor <ip>
+./build/cpp-sdk/bin/motion/walk_sequence <ip>
+./build/cpp-sdk/bin/motion/follow_trajectory <ip>
+./build/cpp-sdk/bin/motion/velocity_sequence <ip>
+./build/cpp-sdk/bin/motion/line_walk <ip> [direction] [distance]
+./build/cpp-sdk/bin/motion/rotation <ip> [direction] [angle]
+./build/cpp-sdk/bin/motion/combo_sequence <ip>
+./build/cpp-sdk/bin/motion/balance_sequence <ip>
+./build/cpp-sdk/bin/motion/balance_monitor <ip>
 ```
 
 - `line_walk` direction: `0` front, `1` back, `2` left, `3` right; default distance `0.5m`.
@@ -46,11 +46,11 @@ Replace `<ip>` with the robot address, for example `192.168.5.2:50051`.
 ### IO
 
 ```bash
-./build/cpp-sdk/led <ip>
-./build/cpp-sdk/video <ip>
+./build/cpp-sdk/bin/io/led <ip>
+./build/cpp-sdk/bin/io/video <ip>
 ```
 
-`led` blinks all leg LEDs five times. `video` starts the RTSP stream and keeps it
+`led` blinks all leg LEDs through red/green/blue/yellow/cyan/purple/white, four cycles. `video` starts the RTSP stream and keeps it
 open until you press Enter; it prints the URI and an `ffplay` command.
 
 To watch the stream:
@@ -69,11 +69,20 @@ curl http://<robot-ip>:1984/api/streams
 
 Video media is RTSP, not gRPC.
 
+### Motion sequence (gRPC only)
+
+```bash
+./build/cpp-sdk/bin/motion/motion_sequence <ip>
+```
+
+It rotates 360°, walks forward 0.5m, plays `groove` and `bounce`, rotates 360° again, then returns to `READY`.
+All commands use gRPC; no DDS dependency.
+
 ### System
 
 ```bash
-./build/cpp-sdk/estop <ip>
-./build/cpp-sdk/kill_robot <ip>
+./build/cpp-sdk/bin/system/estop <ip>
+./build/cpp-sdk/bin/system/kill_robot <ip>
 ```
 
 `estop` performs a software passive stop, then `clear_estop`, then returns to
@@ -87,7 +96,7 @@ only when you intentionally want to shut down the robot controller.
 ```text
 state/    list_motions, current_state, switch_state, telemetry, config
 motion/   walk_sequence, follow_trajectory, velocity_sequence, line_walk,
-          rotation, combo_sequence, balance_sequence, balance_monitor
+          rotation, motion_sequence, combo_sequence, balance_sequence, balance_monitor
 io/       led, video
 system/   estop, kill_robot
 common/   progress.h

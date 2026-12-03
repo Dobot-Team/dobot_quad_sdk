@@ -148,12 +148,11 @@ python3 high_level/python/examples/io/led.py <robot-ip:port>
 python3 high_level/python/examples/system/estop.py <robot-ip:port>
 
 # High-level (C++)
-cd high_level/cpp/build
-./list_motions <robot-ip:port>
-./current_state <robot-ip:port>
-./line_walk <robot-ip:port> 0 0.2
-./balance_sequence <robot-ip:port>
-./estop <robot-ip:port>
+./high_level/cpp/build/bin/state/list_motions <robot-ip:port>
+./high_level/cpp/build/bin/state/current_state <robot-ip:port>
+./high_level/cpp/build/bin/motion/line_walk <robot-ip:port> 0 0.2
+./high_level/cpp/build/bin/motion/balance_sequence <robot-ip:port>
+./high_level/cpp/build/bin/system/estop <robot-ip:port>
 
 # Low-level (requires DDS env configured)
 export CYCLONEDDS_URI=file://$(pwd)/cyclonedds.xml
@@ -237,7 +236,7 @@ Depends on the robot's main control program. Provides state machine management a
 | Atomic Choreography          | Single-motion actions (twirl, groove, bounce...) |
 | Wheel/Leg Mode Detection     | Check robot type via `is_quad_wheel()`           |
 | Wheel Locomotion             | `wheel_loco()`, `change_mode()` for wheel-legged |
-| Wheel-Specific Motions       | `drift()`, `handstand()` (wheel-legged only)     |
+| Wheel-Specific Motions       | `drift()`, `climb()` (wheel-legged only)         |
 | Software E-Stop              | `estop()` -> PASSIVE; `clear_estop()` -> READY   |
 | Safety Handler               | Auto-recovery on Ctrl+C interruption             |
 | Camera Video Streaming       | `robot.video.open()` returns an RTSP address      |
@@ -294,8 +293,7 @@ time and keep the hardware e-stop within reach.
 python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++
-cd high_level/cpp/build
-./kill_robot 192.168.5.2:50051
+./high_level/cpp/build/bin/system/kill_robot 192.168.5.2:50051
 ```
 
 This will: switch to PASSIVE state → wait 5 s → terminate controller processes.

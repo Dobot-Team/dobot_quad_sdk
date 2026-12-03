@@ -32,8 +32,5 @@ int main(int argc, char** argv) {
   print("Body acc", t.acc_body);
   print("Body omega", t.omega_body);
   std::cout << "Body rpy: [" << t.rpy[0] << ", " << t.rpy[1] << ", " << t.rpy[2] << "]\n";
-  print("Contact left", t.contact_left);
-  print("Contact right", t.contact_right);
-  print("Contact vertical", t.contact_vertical);
   return 0;
 }

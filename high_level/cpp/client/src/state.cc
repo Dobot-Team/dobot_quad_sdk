@@ -74,9 +74,6 @@ Telemetry State::telemetry() {
   assign(out.vel_body, source.vel_body());
   assign(out.acc_body, source.acc_body());
   assign(out.omega_body, source.omega_body());
-  assign(out.contact_left, source.grf_left());
-  assign(out.contact_right, source.grf_right());
-  assign(out.contact_vertical, source.grf_vertical_filtered());
 
   const auto& rpy = source.ori_body();
   if (rpy.size() >= 3) {

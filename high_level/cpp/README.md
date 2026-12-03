@@ -39,14 +39,29 @@ brew install grpc protobuf
 export PKG_CONFIG_PATH="$(brew --prefix grpc)/lib/pkgconfig:$(brew --prefix protobuf)/lib/pkgconfig:$PKG_CONFIG_PATH"
 ```
 
+Build output layout:
+
+```text
+build/cpp-sdk/
+├── bin/
+│   ├── state/     list_motions, current_state, switch_state, telemetry, config
+│   ├── motion/    walk_sequence, follow_trajectory, velocity_sequence, line_walk,
+│   │              rotation, motion_sequence, combo_sequence, balance_sequence,
+│   │              balance_monitor
+│   ├── io/        led, video
+│   ├── system/    estop, kill_robot
+│   └── tests/     test_contracts ... test_polling_state
+└── lib/           libdobot_quad_client.a, libdobot_quad_capabilities.a, libproto_lib.a
+```
+
 ## Run
 
 ```bash
-./build/cpp-sdk/list_motions <robot-ip:port>
-./build/cpp-sdk/current_state <robot-ip:port>
-./build/cpp-sdk/line_walk <robot-ip:port> 0 0.5
-./build/cpp-sdk/balance_sequence <robot-ip:port>
-./build/cpp-sdk/estop <robot-ip:port>
+./build/cpp-sdk/bin/state/list_motions <robot-ip:port>
+./build/cpp-sdk/bin/state/current_state <robot-ip:port>
+./build/cpp-sdk/bin/motion/line_walk <robot-ip:port> 0 0.5
+./build/cpp-sdk/bin/motion/balance_sequence <robot-ip:port>
+./build/cpp-sdk/bin/system/estop <robot-ip:port>
 ```
 
 See [examples/README.md](examples/README.md) for all examples.

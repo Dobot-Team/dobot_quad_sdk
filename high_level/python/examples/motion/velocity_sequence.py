@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""Finite velocity sequence over gRPC.
+
+Usage: velocity_sequence.py [robot-ip:port] [1|2]
+  1 = walk (default), 2 = flying_trot
+Sequence: "vx,vy,vyaw,duration;..."
+"""
 import sys
 from dobot_quad import Robot
 

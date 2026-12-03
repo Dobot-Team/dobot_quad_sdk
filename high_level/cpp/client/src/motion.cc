@@ -93,7 +93,6 @@ bool Motion::rl() { return set_state_delay("rl", 2.0); }
 bool Motion::flying_trot() { return set_state_delay("flying_trot", 2.0); }
 bool Motion::wheel_loco() { return set_state_delay("wheel_loco", 2.0); }
 bool Motion::drift() { return set_state_delay("drift", 2.0); }
-bool Motion::handstand() { return set_state_delay("handstand", 2.0); }
 bool Motion::change_mode() { return set_state("change_mode"); }
 bool Motion::gongxi() { return set_state_delay("gongxi", 11.5); }
 bool Motion::dance(int duration_sec) { return set_state_delay("dance0", std::max(1, std::min(14, duration_sec))); }

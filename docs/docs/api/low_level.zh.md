@@ -288,7 +288,7 @@ python3 e2_depth_image_sub.py
 python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # 或使用 C++ 版本
-./build/cpp-sdk/kill_robot 192.168.5.2:50051
+./build/cpp-sdk/bin/system/kill_robot 192.168.5.2:50051
 ```
 
 `kill_robot` 工具会安全地将机器人切换到 PASSIVE 状态并终止控制器进程。详见 [安全关闭章节](../../getting-started/quickstart/#_6)。
@@ -779,7 +779,7 @@ python3 e8_voice_sub.py
 python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++ 版本
-./build/cpp-sdk/kill_robot 192.168.5.2:50051
+./build/cpp-sdk/bin/system/kill_robot 192.168.5.2:50051
 ```
 
 `kill_robot` 工具会安全地：

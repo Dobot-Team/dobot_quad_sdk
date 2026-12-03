@@ -21,9 +21,9 @@ python3 high_level/python/examples/motion/walk_sequence.py <robot-ip:port>
 
 ```bash
 # 高层控制 (C++)
-./build/cpp-sdk/list_motions <robot-ip:port>
-./build/cpp-sdk/current_state <robot-ip:port>
-./build/cpp-sdk/walk_sequence <robot-ip:port>
+./build/cpp-sdk/bin/state/list_motions <robot-ip:port>
+./build/cpp-sdk/bin/state/current_state <robot-ip:port>
+./build/cpp-sdk/bin/motion/walk_sequence <robot-ip:port>
 ```
 
 高层示例需要 gRPC + 机器人/mock。视频控制只返回 RTSP 地址，详见
@@ -50,7 +50,7 @@ python3 e4_imu_state_sub.py
 python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++
-./build/cpp-sdk/kill_robot 192.168.5.2:50051
+./build/cpp-sdk/bin/system/kill_robot 192.168.5.2:50051
 ```
 
 执行流程：切换到 PASSIVE 状态 → 等待 5 秒 → 终止控制器进程。

@@ -147,12 +147,11 @@ python3 high_level/python/examples/io/led.py <robot-ip:port>
 python3 high_level/python/examples/system/estop.py <robot-ip:port>
 
 # 高层控制 (C++)
-cd high_level/cpp/build
-./list_motions <robot-ip:port>
-./current_state <robot-ip:port>
-./line_walk <robot-ip:port> 0 0.2
-./balance_sequence <robot-ip:port>
-./estop <robot-ip:port>
+./high_level/cpp/build/bin/state/list_motions <robot-ip:port>
+./high_level/cpp/build/bin/state/current_state <robot-ip:port>
+./high_level/cpp/build/bin/motion/line_walk <robot-ip:port> 0 0.2
+./high_level/cpp/build/bin/motion/balance_sequence <robot-ip:port>
+./high_level/cpp/build/bin/system/estop <robot-ip:port>
 
 # 底层控制（需先配置 DDS 环境）
 export CYCLONEDDS_URI=file://$(pwd)/cyclonedds.xml
@@ -232,7 +231,7 @@ SDK 提供两层独立的控制接口，均支持 C++ 和 Python：
 | 原子编舞动作          | 单一编舞动作（转体、律动、弹跳等）           |
 | 轮足/点足构型检测     | 通过 `is_quad_wheel()` 判断机器人类型        |
 | 轮足运动模式          | `wheel_loco()`、`change_mode()` 切换运动模式 |
-| 轮足专属动作          | `drift()`、`handstand()` 等（仅轮足）        |
+| 轮足专属动作          | `drift()`、`climb()` 等（仅轮足）             |
 | 安全处理器            | Ctrl+C 中断时自动恢复                         |
 | 视频流获取            | `robot.video.open()` 返回相机 RTSP 地址        |
 
@@ -287,8 +286,7 @@ robot.motion.set_state("balance_stand")
 python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++
-cd high_level/cpp/build
-./kill_robot 192.168.5.2:50051
+./high_level/cpp/build/bin/system/kill_robot 192.168.5.2:50051
 ```
 
 执行流程：切换到 PASSIVE 状态 → 等待 5 秒 → 终止控制器进程。

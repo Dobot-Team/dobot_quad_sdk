@@ -14,8 +14,8 @@ from dobot_quad import Robot
 
 STATES = [
     "passive", "ready", "stand_down", "balance_stand", "walk", "rl",
-    "flying_trot", "flat", "wave", "dance0", "dance_mimic", "recovery",
-    "handstand", "track", "gongxi", "high_payload",
+    "flying_trot", "flat", "wave", "dance0", "recovery",
+    "track", "gongxi", "high_payload",
 ]
 ACTIONS = [
     "twirl_jump", "diag_step", "hop_step", "groove",

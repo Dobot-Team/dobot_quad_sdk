@@ -26,7 +26,6 @@ class Motion {
   bool flying_trot();
   bool wheel_loco();
   bool drift();
-  bool handstand();
   bool change_mode();
   bool gongxi();
   bool dance(int duration_sec = 13);

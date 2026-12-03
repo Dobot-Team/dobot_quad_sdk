@@ -5,6 +5,11 @@ option(DOBOT_QUAD_WITH_GRPC "Build the gRPC high-level client examples" ON)
 option(DOBOT_QUAD_BUILD_TESTS "Build the C++ capability tests" ON)
 option(DOBOT_QUAD_BUILD_EXAMPLES "Build the C++ capability demos" ON)
 
+# Keep the build tree easy to scan: libraries in lib/, executables in bin/<domain>/.
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+set(DOBOT_QUAD_BIN_DIR "${CMAKE_BINARY_DIR}/bin")
+
 if(DOBOT_QUAD_WITH_GRPC)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -124,6 +129,8 @@ if(DOBOT_QUAD_BUILD_TESTS)
   foreach(name contracts io motion grpc_adapter polling_state)
     add_executable(test_${name} tests/test_${name}.cc)
     target_link_libraries(test_${name} PRIVATE dobot_quad_capabilities)
+    set_target_properties(test_${name} PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY "${DOBOT_QUAD_BIN_DIR}/tests")
     add_test(NAME test_${name} COMMAND test_${name})
   endforeach()
 endif()
@@ -140,6 +147,7 @@ if(DOBOT_QUAD_BUILD_EXAMPLES AND DOBOT_QUAD_WITH_GRPC)
     motion/velocity_sequence
     motion/line_walk
     motion/rotation
+    motion/motion_sequence
     motion/combo_sequence
     motion/balance_sequence
     motion/balance_monitor
@@ -150,11 +158,14 @@ if(DOBOT_QUAD_BUILD_EXAMPLES AND DOBOT_QUAD_WITH_GRPC)
   )
   foreach(example ${DOBOT_QUAD_EXAMPLES})
     get_filename_component(name ${example} NAME)
+    get_filename_component(domain ${example} DIRECTORY)
     add_executable(${name} examples/${example}.cpp)
     target_link_libraries(${name} PRIVATE
       dobot_quad_client
       dobot_quad_capabilities
       Threads::Threads)
     target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+    set_target_properties(${name} PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY "${DOBOT_QUAD_BIN_DIR}/${domain}")
   endforeach()
 endif()

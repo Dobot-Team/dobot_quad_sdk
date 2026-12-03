@@ -1,4 +1,4 @@
-// Example 11: blink all leg LEDs.
+// Example 11: multicolor blink on all leg LEDs.
 #include <chrono>
 #include <iostream>
 #include <thread>
@@ -12,13 +12,15 @@ int main(int argc, char** argv) {
   robot.enable_safety_ready();
   auto& led = robot.led();
 
-  for (int i = 0; i < 5; ++i) {
-    led.set_all(Color::kRed);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    led.set_all(Color::kBlue);
-    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  const Color colors[] = {Color::kRed, Color::kGreen, Color::kBlue, Color::kYellow,
+                          Color::kCyan, Color::kPurple, Color::kWhite};
+  for (int cycle = 0; cycle < 4; ++cycle) {
+    for (Color color : colors) {
+      led.set_all(color);
+      std::this_thread::sleep_for(std::chrono::milliseconds(180));
+    }
   }
   led.reset();
-  std::cout << "LED blink complete (5 cycles).\n";
+  std::cout << "LED multicolor blink complete (4 cycles).\n";
   return 0;
 }

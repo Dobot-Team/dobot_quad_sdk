@@ -285,7 +285,7 @@ How to stop the main control program (recommended using SDK tool):
 python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # Or use C++ version
-./build/cpp-sdk/kill_robot 192.168.5.2:50051
+./build/cpp-sdk/bin/system/kill_robot 192.168.5.2:50051
 ```
 
 The `kill_robot` tool will safely switch the robot to PASSIVE state and terminate controller processes. See [shutdown section](../../getting-started/quickstart/#important-shutdown-robot-controller) for details.
@@ -775,7 +775,7 @@ Directly controlling motors without stopping the main program **WILL CAUSE SERIO
 python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++ version
-./build/cpp-sdk/kill_robot 192.168.5.2:50051
+./build/cpp-sdk/bin/system/kill_robot 192.168.5.2:50051
 ```
 
 The `kill_robot` tool will safely:

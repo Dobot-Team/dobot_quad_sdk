@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Scripted walk sequence through RobotClient."""
+"""Walk sequence: forward, turn left, forward, turn right, stand down.
+
+Usage: walk_sequence.py [robot-ip:port]
+Each call is a finite gRPC motion.
+"""
 from __future__ import annotations
 
 import os

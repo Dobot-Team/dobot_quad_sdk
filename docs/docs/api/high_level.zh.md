@@ -52,7 +52,7 @@ C++：
 ```cpp
 auto motions = robot.state().motions();       // std::vector<MotionInfo>
 std::string name = robot.state().name();      // 当前 FSM 状态
-auto telemetry = robot.state().telemetry();   // 关节 / body / 接触力
+auto telemetry = robot.state().telemetry();   // 关节 / body
 ```
 
 Python：

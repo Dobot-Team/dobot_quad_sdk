@@ -38,9 +38,6 @@ struct Telemetry {
   std::vector<float> acc_body;
   std::vector<float> omega_body;
 
-  std::vector<float> contact_left;
-  std::vector<float> contact_right;
-  std::vector<float> contact_vertical;
 };
 
 enum class Leg { kFl = 1, kFr = 2, kRl = 3, kRr = 4, kFillFront = 5, kFillBack = 6 };

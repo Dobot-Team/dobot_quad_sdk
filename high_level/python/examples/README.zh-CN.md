@@ -28,6 +28,7 @@ python high_level/python/examples/state/config.py <ip>
 python high_level/python/examples/motion/walk_sequence.py <ip>
 python high_level/python/examples/motion/follow_trajectory.py <ip>
 python high_level/python/examples/motion/velocity_sequence.py <ip>
+python high_level/python/examples/motion/motion_sequence.py <ip>
 python high_level/python/examples/motion/line_walk.py <ip> [方向] [距离]
 python high_level/python/examples/motion/rotation.py <ip> [方向] [角度]
 python high_level/python/examples/motion/combo_sequence.py <ip>
@@ -46,7 +47,7 @@ python high_level/python/examples/io/led.py <ip>
 python high_level/python/examples/io/video.py <ip>
 ```
 
-`led.py` 会让四条腿灯闪烁 5 次。
+`led.py` 会让四条腿灯按多彩颜色循环闪烁 4 轮。
 
 `video.py` 会启动 RTSP 流并保持到按 Enter。观看：
 
@@ -76,7 +77,7 @@ python high_level/python/examples/system/kill_robot.py <ip>
 
 ```text
 state/    motions / state / switch / telemetry / config
-motion/   walk / trajectory / velocity / line / rotation / combo / balance
+motion/   walk / trajectory / velocity / line / rotation / motion-sequence / combo / balance
 io/       LED / video
 system/   estop / kill_robot
 ```

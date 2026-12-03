@@ -21,9 +21,9 @@ python3 high_level/python/examples/motion/walk_sequence.py <robot-ip:port>
 
 ```bash
 # High-level (C++)
-./build/cpp-sdk/list_motions <robot-ip:port>
-./build/cpp-sdk/current_state <robot-ip:port>
-./build/cpp-sdk/walk_sequence <robot-ip:port>
+./build/cpp-sdk/bin/state/list_motions <robot-ip:port>
+./build/cpp-sdk/bin/state/current_state <robot-ip:port>
+./build/cpp-sdk/bin/motion/walk_sequence <robot-ip:port>
 ```
 
 High-level examples require gRPC and a robot/mock. Video control returns an RTSP
@@ -49,7 +49,7 @@ Before using low-level motor control (E9), you **must** stop the robot's main co
 python3 high_level/python/examples/system/kill_robot.py 192.168.5.2:50051
 
 # C++
-./build/cpp-sdk/kill_robot 192.168.5.2:50051
+./build/cpp-sdk/bin/system/kill_robot 192.168.5.2:50051
 ```
 
 This will: switch to PASSIVE state → wait 5 s → terminate controller processes.

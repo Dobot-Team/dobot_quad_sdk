@@ -28,6 +28,7 @@ python high_level/python/examples/state/config.py <ip>
 python high_level/python/examples/motion/walk_sequence.py <ip>
 python high_level/python/examples/motion/follow_trajectory.py <ip>
 python high_level/python/examples/motion/velocity_sequence.py <ip>
+python high_level/python/examples/motion/motion_sequence.py <ip>
 python high_level/python/examples/motion/line_walk.py <ip> [direction] [distance]
 python high_level/python/examples/motion/rotation.py <ip> [direction] [angle]
 python high_level/python/examples/motion/combo_sequence.py <ip>
@@ -46,7 +47,7 @@ python high_level/python/examples/io/led.py <ip>
 python high_level/python/examples/io/video.py <ip>
 ```
 
-`led.py` blinks all leg LEDs five times.
+`led.py` blinks all leg LEDs through multiple colors, four cycles.
 
 `video.py` starts the stream and keeps it open until Enter. Watch it with:
 
@@ -77,7 +78,7 @@ the hardware e-stop. `kill_robot.py` terminates the controller process.
 ```text
 state/    list_motions, current_state, switch_state, telemetry, config
 motion/   walk_sequence, follow_trajectory, velocity_sequence, line_walk,
-          rotation, combo_sequence, balance_sequence, balance_monitor
+          rotation, motion_sequence, combo_sequence, balance_sequence, balance_monitor
 io/       led, video
 system/   estop, kill_robot
 ```

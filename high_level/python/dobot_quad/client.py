@@ -36,10 +36,55 @@ class State:
     def telemetry(self):
         return self._client.get_state()
 
+    def robot_type(self) -> str:
+        return self._client.get_robot_type()
+
+    def is_quad(self) -> bool:
+        return self._client.is_quad()
+
+    def is_quad_wheel(self) -> bool:
+        return self._client.is_quad_wheel()
+
 
 class Motion:
     def __init__(self, client: RobotClient) -> None:
         self._client = client
+
+    def set_state(self, state: str) -> bool:
+        return bool(self._client.set_target_state(state))
+
+    def ready(self) -> bool:
+        return bool(self._client.ready())
+
+    def walk(self) -> bool:
+        return bool(self._client.walk())
+
+    def rl(self) -> bool:
+        return bool(self._client.rl())
+
+    def flying_trot(self) -> bool:
+        return bool(self._client.flying_trot())
+
+    def gongxi(self) -> bool:
+        return bool(self._client.gongxi())
+
+    def dance(self, duration: int = 10) -> bool:
+        return bool(self._client.dance(duration))
+
+    def wave(self, duration: int = 5) -> bool:
+        return bool(self._client.wave(duration))
+
+    def wave_hand(self, duration: int = 5) -> bool:
+        return bool(self._client.wave_hand(duration))
+
+    def jump(self) -> bool:
+        return bool(self._client.jump())
+
+    def recovery(self) -> bool:
+        return bool(self._client.recovery())
+
+    def change_mode(self) -> bool:
+        return bool(self._client.change_mode())
 
     def set_progress_callback(self, callback: Callable[[Progress], None] | None) -> None:
         if callback is None:
@@ -51,9 +96,6 @@ class Motion:
                               raw.current_state, raw.is_final, raw.success, raw.message))
 
         self._client.set_progress_callback(forward)
-
-    def set_state(self, state: str) -> bool:
-        return bool(self._client.set_target_state(state))
 
     def walk_forward(self, distance: float = 0.5) -> bool:
         return bool(self._client.walk_forward(distance))
@@ -79,6 +121,24 @@ class Motion:
     def circle(self, direction: str = "left", turns: int = 1) -> bool:
         return self._client.circle(direction, turns)
 
+    def rotate_walk(self, angle: float = 0.0, distance: float = 0.0) -> bool:
+        return bool(self._client.rotate_walk(angle, distance))
+
+    def dynamic_pose(self, duration: float, roll: float, pitch: float, yaw: float, height: float) -> bool:
+        return bool(self._client.dynamic_pose(duration, roll, pitch, yaw, height))
+
+    def static_pose(self, duration: float, roll: float, pitch: float, yaw: float, height: float) -> bool:
+        return bool(self._client.static_pose(duration, roll, pitch, yaw, height))
+
+    def wheel_loco(self) -> bool:
+        return bool(self._client.wheel_loco())
+
+    def drift(self) -> bool:
+        return bool(self._client.drift())
+
+    def climb(self) -> bool:
+        return bool(self._client.climb())
+
     def line_walk(self, direction: int, distance: float) -> bool:
         return bool(self._client.line_walk(direction, distance))
 
@@ -90,6 +150,15 @@ class Motion:
 
     def balance_pitch(self, value: float, duration: float = 2.0) -> bool:
         return bool(self._client.balance_pitch(value, duration))
+
+    def balance_yaw(self, value: float, duration: float = 2.0) -> bool:
+        return bool(self._client.balance_yaw(value, duration))
+
+    def balance_height(self, value: float, duration: float = 2.0) -> bool:
+        return bool(self._client.balance_height(value, duration))
+
+    def balance_neutral(self, duration: float = 0.5) -> bool:
+        return bool(self._client.balance_neutral(duration))
 
     def balance_sequence(self, motions) -> bool:
         return bool(self._client.balance_sequence(motions))

@@ -116,7 +116,6 @@ VALID_WHEEL_STATES = frozenset(
         "wheel_loco",
         "drift",
         "climb",
-        "handstand",
     }
 )
 
@@ -1028,12 +1027,6 @@ class RobotClient:
     def climb(self, show_progress=True):
         """切换到 CLIMB 状态（轮足）。"""
         return self._set_state_with_delay("climb", DEFAULT_STATE_POST_SLEEP_SECONDS, show_progress)
-
-    def handstand(self, show_progress=True):
-        """切换到 HANDSTAND 状态（轮足）。"""
-        return self._set_state_with_delay(
-            "handstand", DEFAULT_STATE_POST_SLEEP_SECONDS, show_progress
-        )
 
     # =================================================================
     # Velocity Sequence

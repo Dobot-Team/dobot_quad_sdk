@@ -15,11 +15,11 @@ cmake --build build/cpp-sdk -j
 ### 状态
 
 ```bash
-./build/cpp-sdk/list_motions <ip>
-./build/cpp-sdk/current_state <ip>
-./build/cpp-sdk/switch_state <ip> [状态|动作]
-./build/cpp-sdk/telemetry <ip>
-./build/cpp-sdk/config <ip>
+./build/cpp-sdk/bin/state/list_motions <ip>
+./build/cpp-sdk/bin/state/current_state <ip>
+./build/cpp-sdk/bin/state/switch_state <ip> [状态|动作]
+./build/cpp-sdk/bin/state/telemetry <ip>
+./build/cpp-sdk/bin/state/config <ip>
 ```
 
 `switch_state --help` 会列出可用状态和 atomic action。默认目标是
@@ -28,14 +28,14 @@ cmake --build build/cpp-sdk -j
 ### 运动
 
 ```bash
-./build/cpp-sdk/walk_sequence <ip>
-./build/cpp-sdk/follow_trajectory <ip>
-./build/cpp-sdk/velocity_sequence <ip>
-./build/cpp-sdk/line_walk <ip> [方向] [距离]
-./build/cpp-sdk/rotation <ip> [方向] [角度]
-./build/cpp-sdk/combo_sequence <ip>
-./build/cpp-sdk/balance_sequence <ip>
-./build/cpp-sdk/balance_monitor <ip>
+./build/cpp-sdk/bin/motion/walk_sequence <ip>
+./build/cpp-sdk/bin/motion/follow_trajectory <ip>
+./build/cpp-sdk/bin/motion/velocity_sequence <ip>
+./build/cpp-sdk/bin/motion/line_walk <ip> [方向] [距离]
+./build/cpp-sdk/bin/motion/rotation <ip> [方向] [角度]
+./build/cpp-sdk/bin/motion/combo_sequence <ip>
+./build/cpp-sdk/bin/motion/balance_sequence <ip>
+./build/cpp-sdk/bin/motion/balance_monitor <ip>
 ```
 
 - `line_walk` 方向：`0` 前、`1` 后、`2` 左、`3` 右；默认距离 `0.5m`。
@@ -46,11 +46,11 @@ cmake --build build/cpp-sdk -j
 ### IO
 
 ```bash
-./build/cpp-sdk/led <ip>
-./build/cpp-sdk/video <ip>
+./build/cpp-sdk/bin/io/led <ip>
+./build/cpp-sdk/bin/io/video <ip>
 ```
 
-`led` 会让四条腿灯闪烁 5 次。`video` 会启动 RTSP 流并保持到按 Enter；会打印
+`led` 会让四条腿灯按红/绿/蓝/黄/青/紫/白循环闪烁 4 轮。`video` 会启动 RTSP 流并保持到按 Enter；会打印
 地址和 `ffplay` 命令。
 
 观看视频：
@@ -69,11 +69,20 @@ curl http://<robot-ip>:1984/api/streams
 
 视频媒体走 RTSP，不走 gRPC。
 
+### 动作序列（仅 gRPC）
+
+```bash
+./build/cpp-sdk/bin/motion/motion_sequence <ip>
+```
+
+动作：转 360°，前进 0.5m，执行 `groove` 和 `bounce`，再转 360°，最后回到 `READY`。
+全部走 gRPC，不依赖 DDS。
+
 ### 系统
 
 ```bash
-./build/cpp-sdk/estop <ip>
-./build/cpp-sdk/kill_robot <ip>
+./build/cpp-sdk/bin/system/estop <ip>
+./build/cpp-sdk/bin/system/kill_robot <ip>
 ```
 
 `estop` 执行软件 passive，然后 `clear_estop`，再回到 READY；不是硬件急停。
@@ -84,7 +93,7 @@ curl http://<robot-ip>:1984/api/streams
 
 ```text
 state/    motions / state / switch / telemetry / config
-motion/   walk / trajectory / velocity / line / rotation / combo / balance
+motion/   walk / trajectory / velocity / line / rotation / motion-sequence / combo / balance
 io/       LED / video
 system/   estop / kill_robot
 common/   progress.h

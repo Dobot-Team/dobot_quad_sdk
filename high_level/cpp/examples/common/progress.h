@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <ctime>
+#include <algorithm>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -39,9 +40,15 @@ inline void PrintProgress(const dobot_quad::client::Progress& progress) {
   }
   last_key = key.str();
 
-  std::cout << "[" << LogTimestamp() << "] [" << progress.current_index << "/"
-            << progress.total_motions << "] " << progress.motion_id << " (" << progress.state << ")"
-            << (progress.is_final ? " final" : "")
+  std::cout << "[" << LogTimestamp() << "] ";
+  if (progress.total_motions > 0) {
+    const int shown_index = std::min(progress.current_index + 1, progress.total_motions);
+    std::cout << "[" << shown_index << "/" << progress.total_motions << "] ";
+  } else {
+    std::cout << "[final] ";
+  }
+  std::cout << progress.motion_id << " (" << progress.state << ")"
+            << (progress.is_final && progress.total_motions > 0 ? " final" : "")
             << (progress.is_final && !progress.success ? " FAILED: " + progress.message : "")
             << std::endl;
 }
