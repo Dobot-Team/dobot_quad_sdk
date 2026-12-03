@@ -45,7 +45,7 @@ target_link_libraries(your_app PRIVATE dobot_quad_client)
 ### Python
 
 ```bash
-pip install -e high_level/python
+bash high_level/python/install.sh
 ```
 
 Python >= 3.10。

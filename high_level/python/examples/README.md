@@ -3,7 +3,7 @@
 Install once, then run from the repository root:
 
 ```bash
-pip install -e high_level/python
+bash high_level/python/install.sh
 ```
 
 Replace `<ip>` with the robot address, for example `192.168.5.2:50051`.

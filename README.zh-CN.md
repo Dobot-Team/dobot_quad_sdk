@@ -41,8 +41,9 @@
 **Python：**
 
 ```bash
-cd high_level/python
-pip install .          # 开发模式: pip install -e .
+# 在仓库根目录执行
+bash high_level/python/install.sh
+# 已安装时只打印路径并跳过；--force 强制重装
 ```
 
 **C++：**

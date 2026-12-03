@@ -3,7 +3,7 @@
 先在仓库根目录安装一次，再运行：
 
 ```bash
-pip install -e high_level/python
+bash high_level/python/install.sh
 ```
 
 下文的 `<ip>` 替换成机器人地址，例如 `192.168.5.2:50051`。

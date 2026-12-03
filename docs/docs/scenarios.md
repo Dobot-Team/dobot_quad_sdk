@@ -5,8 +5,8 @@ hand the frames to your own algorithm.
 
 **Note: Before you start**
 
-1. **The Python SDK is installed**: `cd high_level/python && pip install .` (use
-   `pip install -e .` while developing). See the
+1. **The Python SDK is installed**: `bash high_level/python/install.sh` from the
+   repository root. See the
    [Installation guide](getting-started/installation.md); without it `import dobot_quad`
    raises `ModuleNotFoundError`. On Ubuntu 22.04 run `python3 -m pip install -U pip`
    first, otherwise pip installs an empty package. For C++ you only need the

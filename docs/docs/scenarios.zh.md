@@ -4,7 +4,7 @@
 
 **Note: 开始之前**
 
-1. **Python SDK 已安装**：`cd high_level/python && pip install .`（开发时用 `pip install -e .`），
+1. **Python SDK 已安装**：在仓库根目录执行 `bash high_level/python/install.sh`，
    详见[安装指南](getting-started/installation.zh.md)，否则 `import dobot_quad` 会报
    `ModuleNotFoundError`。另外 Ubuntu 22.04 自带的 pip 22 太老，**先 `python3 -m pip install -U pip`**
    （否则会装出一个空包）。C++ 用户只需仓库源码和编译环境。

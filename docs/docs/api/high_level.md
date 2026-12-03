@@ -10,7 +10,7 @@ The low-level DDS API remains separate; this page covers gRPC only.
 Python:
 
 ```bash
-pip install -e high_level/python
+bash high_level/python/install.sh
 ```
 
 C++:

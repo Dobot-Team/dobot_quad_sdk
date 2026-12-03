@@ -31,7 +31,7 @@ high_level/cpp/tests/support/
 ## Python
 
 ```bash
-pip install -e high_level/python
+bash high_level/python/install.sh
 pip install pytest
 python3 -m pytest high_level/test/python -q
 ```

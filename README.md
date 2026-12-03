@@ -41,8 +41,9 @@ Supports both legged and wheel-legged configurations
 **Python:**
 
 ```bash
-cd high_level/python
-pip install .          # or pip install -e . for development
+# from the repository root
+bash high_level/python/install.sh
+# already installed: prints path and skips; --force reinstalls
 ```
 
 **C++:**

@@ -22,8 +22,9 @@ This guide covers the installation of Dobot Quad SDK for both high-level (gRPC) 
 ### Python
 
 ```bash
-cd high_level/python
-pip install .          # or pip install -e . for development
+# from the repository root
+bash high_level/python/install.sh
+# already installed: prints path and skips; --force reinstalls
 ```
 
 **Warning: Upgrade pip first on Ubuntu 22.04**
@@ -33,7 +34,7 @@ metadata:
 
 ```bash
 python3 -m pip install -U pip     # need pip 23 or newer
-cd high_level/python && pip install .
+bash high_level/python/install.sh
 ```
 
 ### C++

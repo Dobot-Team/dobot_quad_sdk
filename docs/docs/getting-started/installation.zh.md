@@ -22,8 +22,9 @@
 ### Python
 
 ```bash
-cd high_level/python
-pip install .          # 开发模式: pip install -e .
+# 在仓库根目录执行
+bash high_level/python/install.sh
+# 已安装时只打印路径并跳过；--force 强制重装
 ```
 
 **Warning: Ubuntu 22.04 上的 pip 要先升级**
@@ -34,7 +35,7 @@ pip install .          # 开发模式: pip install -e .
 
 ```bash
 python3 -m pip install -U pip     # 需要 pip ≥ 23
-cd high_level/python && pip install .
+bash high_level/python/install.sh
 ```
 
 ### C++
