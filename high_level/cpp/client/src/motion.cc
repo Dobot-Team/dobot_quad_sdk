@@ -100,7 +100,6 @@ bool Motion::dance(int duration_sec) { return set_state_delay("dance0", std::max
 bool Motion::wave(int duration_sec) { return set_state_delay("wave", std::max(0, duration_sec)); }
 bool Motion::wave_hand(int duration_sec) { return wave(duration_sec); }
 bool Motion::jump() { return set_state_delay("jump", 3.0); }
-bool Motion::backflip() { return set_state_delay("backflip", 2.0); }
 bool Motion::recovery() { return set_state_delay("recovery", 4.0); }
 
 bool Motion::atomic(const std::string& action) {

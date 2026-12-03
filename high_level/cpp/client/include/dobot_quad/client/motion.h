@@ -33,7 +33,6 @@ class Motion {
   bool wave(int duration_sec = 5);
   bool wave_hand(int duration_sec = 5);
   bool jump();
-  bool backflip();
   bool recovery();
 
   // Choreography.

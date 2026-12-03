@@ -1,5 +1,6 @@
-// Example 12: start a camera stream and print its RTSP address.
+// Example 12: start a camera stream and keep it open for a player.
 #include <iostream>
+#include <string>
 
 #include "dobot_quad/robot.h"
 #include "video/video_manager.h"
@@ -9,7 +10,12 @@ int main(int argc, char** argv) {
   auto& video = robot.video().manager();
   try {
     const auto uri = video.open(robot::video::CameraId::FrontRgb);
-    std::cout << "RTSP address: " << uri << "\n";
+    std::cout << "RTSP address: " << uri << "\n"
+              << "Play it in another terminal, for example:\n"
+              << "  ffplay -rtsp_transport tcp '" << uri << "'\n"
+              << "or open the URI in VLC.\n"
+              << "Press Enter to close the stream..." << std::endl;
+    std::cin.get();
     video.close_all();
     return 0;
   } catch (const std::exception& error) {

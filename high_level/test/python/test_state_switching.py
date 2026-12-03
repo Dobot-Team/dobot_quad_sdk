@@ -70,7 +70,6 @@ class TestPredefinedStates:
         ("dance0", "dance0"),
         ("wave", "wave"),
         ("jump", "jump"),
-        ("backflip", "backflip"),
         ("recovery", "recovery"),
     ])
     def test_method_sends_correct_motion_id(self, robot, method, expected_id):

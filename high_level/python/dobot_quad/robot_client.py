@@ -59,7 +59,6 @@ VALID_STATES = frozenset(
         "dance0",
         "wave",
         "jump",
-        "backflip",
         "recovery",
     }
 )
@@ -952,11 +951,6 @@ class RobotClient:
     def jump(self, show_progress=True):
         """积木块别名：跳跃。"""
         return self._set_state_with_delay("jump", 3.0, show_progress)
-
-    def backflip(self, show_progress=True):
-        return self._set_state_with_delay(
-            "backflip", DEFAULT_STATE_POST_SLEEP_SECONDS, show_progress
-        )
 
     def recovery(self, show_progress=True):
         return self._set_state_with_delay("recovery", 4.0, show_progress)

@@ -1,68 +1,91 @@
 # C++ 示例
 
-[English](README.md) | 简体中文
-
-所有示例都用同一套公开 API（`dobot_quad::Robot`）和同一个编译 client 库，
-按领域分组，不再分 `capabilities/` 和 `grpc/`。
-
-```text
-examples/
-├── state/
-│   ├── list_motions.cpp      # motions + 参数
-│   ├── current_state.cpp     # 当前 FSM 状态
-│   ├── switch_state.cpp      # 状态切换 / 原子动作
-│   ├── telemetry.cpp         # 关节、body、接触力
-│   └── config.cpp            # 速度比 / 避障
-├── motion/
-│   ├── walk_sequence.cpp     # 走 / 转 / 站
-│   ├── follow_trajectory.cpp # waypoint -> 速度段
-│   ├── velocity_sequence.cpp # 原始速度序列
-│   ├── line_walk.cpp         # 只走直线
-│   ├── rotation.cpp          # 旋转 / 转圈
-│   ├── combo_sequence.cpp    # 组合动作
-│   ├── balance_sequence.cpp  # 批量平衡动作
-│   └── balance_monitor.cpp   # 轮询 IMU，修倾角
-├── io/
-│   ├── led.cpp               # 腿灯
-│   └── video.cpp             # RTSP 地址
-├── system/
-│   ├── estop.cpp             # 软件 estop + clear_estop
-│   └── kill_robot.cpp        # kill 序列
-└── common/progress.h         # 共享 ExecuteSequence 进度打印
-```
-
-## 编译运行
+所有示例都使用 `dobot_quad::Robot` 和编译好的 `dobot_quad_client`，需要
+gRPC + 机器人/mock。先构建：
 
 ```bash
 cmake -S high_level/cpp -B build/cpp-sdk -DDOBOT_QUAD_WITH_GRPC=ON
 cmake --build build/cpp-sdk -j
-
-./build/cpp-sdk/list_motions <robot-ip:port>
-./build/cpp-sdk/current_state <robot-ip:port>
-./build/cpp-sdk/walk_sequence <robot-ip:port>
-./build/cpp-sdk/balance_monitor <robot-ip:port>
 ```
 
-旧 `e*` / `app_*` 名字已去掉，对应关系：
+下文的 `<ip>` 替换成机器人地址，例如 `192.168.5.2:50051`。
 
-| 旧 | 新 |
-|---|---|
-| e1 | `state/list_motions` |
-| e2 | `state/current_state` |
-| e3 | `state/switch_state` |
-| e4 | `motion/velocity_sequence` |
-| e5 | `state/telemetry` |
-| e6 | `motion/balance_sequence` |
-| e7 | `motion/line_walk` |
-| e8 | `motion/rotation` |
-| e9 | `motion/combo_sequence` |
-| e10 | `state/config` |
-| e11 | `io/led` |
-| e12 | `io/video` |
-| app_walk_sequence | `motion/walk_sequence` |
-| app_follow_trajectory | `motion/follow_trajectory` |
-| app_balance_monitor | `motion/balance_monitor` |
-| app_estop | `system/estop` |
-| kill_robot | `system/kill_robot` |
+## 命令
 
-`line_walk` 不会转弯；`rotation` 之后还会执行 `circle`。`io/video` 需要视频服务；其余需要 gRPC + 机器人/mock。
+### 状态
+
+```bash
+./build/cpp-sdk/list_motions <ip>
+./build/cpp-sdk/current_state <ip>
+./build/cpp-sdk/switch_state <ip> [状态|动作]
+./build/cpp-sdk/telemetry <ip>
+./build/cpp-sdk/config <ip>
+```
+
+`switch_state --help` 会列出可用状态和 atomic action。默认目标是
+`balance_stand`。
+
+### 运动
+
+```bash
+./build/cpp-sdk/walk_sequence <ip>
+./build/cpp-sdk/follow_trajectory <ip>
+./build/cpp-sdk/velocity_sequence <ip>
+./build/cpp-sdk/line_walk <ip> [方向] [距离]
+./build/cpp-sdk/rotation <ip> [方向] [角度]
+./build/cpp-sdk/combo_sequence <ip>
+./build/cpp-sdk/balance_sequence <ip>
+./build/cpp-sdk/balance_monitor <ip>
+```
+
+- `line_walk` 方向：`0` 前、`1` 后、`2` 左、`3` 右；默认距离 `0.5m`。
+- `rotation` 方向：`0` 左、`1` 右；默认角度 `90°`。旋转后还会执行 circle。
+- `follow_trajectory` / `velocity_sequence` 发送 gRPC 速度段。
+- `combo_sequence` 会连续执行多个动作，确保场地开阔。
+
+### IO
+
+```bash
+./build/cpp-sdk/led <ip>
+./build/cpp-sdk/video <ip>
+```
+
+`led` 会让四条腿灯闪烁 5 次。`video` 会启动 RTSP 流并保持到按 Enter；会打印
+地址和 `ffplay` 命令。
+
+观看视频：
+
+```bash
+ffplay -rtsp_transport tcp 'rtsp://<robot-ip>:8554/camera1'
+# 或用 VLC 打开打印出来的 URI
+```
+
+如果 `open()` 报 `port_unreachable`，检查端口：
+
+```bash
+nc -vz <robot-ip> 8554
+curl http://<robot-ip>:1984/api/streams
+```
+
+视频媒体走 RTSP，不走 gRPC。
+
+### 系统
+
+```bash
+./build/cpp-sdk/estop <ip>
+./build/cpp-sdk/kill_robot <ip>
+```
+
+`estop` 执行软件 passive，然后 `clear_estop`，再回到 READY；不是硬件急停。
+
+`kill_robot` 会切 PASSIVE 并终止 controller 进程，只在确实要关闭主控时使用。
+
+## 文件
+
+```text
+state/    motions / state / switch / telemetry / config
+motion/   walk / trajectory / velocity / line / rotation / combo / balance
+io/       LED / video
+system/   estop / kill_robot
+common/   progress.h
+```
