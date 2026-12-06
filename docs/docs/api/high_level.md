@@ -106,6 +106,25 @@ std::cerr << dobot_quad::to_string(e.code) << ": " << e.message << "\n";
 print(robot.last_error.code, robot.last_error.message)
 ```
 
+### Argument boundaries
+
+Invalid names throw (`std::invalid_argument` in C++, `ValueError` in Python);
+numeric values are clamped instead of rejected. The temporary speed ratio is
+restored after the call, including when the motion fails.
+
+| Argument | Range / values | Out of range |
+|---|---|---|
+| `line_walk` direction | `0` front, `1` back, `2` left, `3` right | throws |
+| `rotate` direction | `0`/`1` or `"left"`/`"right"` (case-insensitive) | throws |
+| `circle` turns | `1`-`10` | clamped; invalid direction throws |
+| distance | `0`-`3` m | clamped |
+| angle | `0`-`3600` deg; `rotate_walk` uses `-180`-`180` | clamped |
+| `speed_ratio` | `10`-`100` | clamped |
+| gait | `walk`, `flying_trot`, `wheel_loco` | throws |
+| balance value | pitch/yaw ±11.5°, roll ±17°, height `-0.08`-`0` m | clamped |
+| balance duration | `0.5`-`5` s | clamped |
+| pose duration | `1`-`5` s | clamped |
+
 ## Config
 
 ```cpp

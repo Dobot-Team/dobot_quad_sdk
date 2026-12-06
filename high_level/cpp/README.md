@@ -50,7 +50,7 @@ build/cpp-sdk/
 │   │              balance_monitor
 │   ├── io/        led, video
 │   ├── system/    estop, kill_robot
-│   └── tests/     test_contracts ... test_polling_state
+│   └── tests/     test_contracts ... test_polling_state, test_motion_requests
 └── lib/           libdobot_quad_client.a, libdobot_quad_capabilities.a, libproto_lib.a
 ```
 
@@ -73,7 +73,7 @@ See [examples/README.md](examples/README.md) for all examples.
 | `dobot_quad_client` | transport + state / motion / config / LED / video |
 | `dobot_quad_capabilities` | contracts, IO protocols, motion algorithms |
 | `list_motions` ... `kill_robot` | 17 gRPC examples |
-| `test_contracts` ... `test_polling_state` | 5 CTest executables |
+| `test_contracts` ... `test_polling_state` | 5 CTest executables (+ `test_motion_requests` with gRPC) |
 
 ## Layout
 

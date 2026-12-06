@@ -30,7 +30,9 @@ class Transport {
                const ProgressCallback& on_progress = {});
   grpc_comm::GetMotionsResponse motions();
   grpc_comm::GetRobotStateResponse state();
-  grpc_comm::SetSpeedRatioResponse set_speed_ratio(int ratio);
+  // update_error=false is for restoring a temporary value: it must not
+  // overwrite the result of the motion that just ran.
+  grpc_comm::SetSpeedRatioResponse set_speed_ratio(int ratio, bool update_error = true);
   grpc_comm::SetObstacleAvoidanceResponse set_obstacle_avoidance(bool enable);
   bool set_leds(const grpc_comm::SetLedsRequest& request);
   bool reset_leds(const grpc_comm::ResetLedsRequest& request);
@@ -39,7 +41,7 @@ class Transport {
   [[nodiscard]] const Error& last_error() const { return last_error_; }
 
  private:
-  bool wait_connected();
+  bool wait_connected(bool update_error = true);
 
   std::string address_;
   std::string host_;

@@ -29,17 +29,19 @@ ErrorCode code_for_status(const grpc::Status& status) {
 }
 }  // namespace
 
-bool Transport::wait_connected() {
+bool Transport::wait_connected(bool update_error) {
   // Wrong IP/port should fail quickly instead of waiting for the long motion
   // deadline. The channel is created lazily by gRPC on the first wait.
   const bool waited
       = channel_->WaitForConnected(std::chrono::system_clock::now() + std::chrono::seconds(3));
   const bool ok = waited && channel_->GetState(true) == GRPC_CHANNEL_READY;
   if (!ok) {
-    set_error(ErrorCode::kNotConnected, "not connected to robot at " + address_);
-    if (!connectivity_reported_) {
-      std::cerr << "Not connected to robot at " << address_ << " (3s timeout)" << std::endl;
-      connectivity_reported_ = true;
+    if (update_error) {
+      set_error(ErrorCode::kNotConnected, "not connected to robot at " + address_);
+      if (!connectivity_reported_) {
+        std::cerr << "Not connected to robot at " << address_ << " (3s timeout)" << std::endl;
+        connectivity_reported_ = true;
+      }
     }
   } else {
     connectivity_reported_ = false;
@@ -148,8 +150,8 @@ grpc_comm::GetRobotStateResponse Transport::state() {
   return response;
 }
 
-grpc_comm::SetSpeedRatioResponse Transport::set_speed_ratio(int ratio) {
-  if (!wait_connected()) {
+grpc_comm::SetSpeedRatioResponse Transport::set_speed_ratio(int ratio, bool update_error) {
+  if (!wait_connected(update_error)) {
     grpc_comm::SetSpeedRatioResponse response;
     response.set_success(false);
     response.set_message("not connected");
@@ -164,8 +166,11 @@ grpc_comm::SetSpeedRatioResponse Transport::set_speed_ratio(int ratio) {
   if (!status.ok()) {
     response.set_success(false);
     response.set_message(status.error_message());
-    set_error(code_for_status(status), status.error_message(), std::to_string(status.error_code()));
-  } else {
+    if (update_error) {
+      set_error(code_for_status(status), status.error_message(),
+                std::to_string(status.error_code()));
+    }
+  } else if (update_error) {
     set_error(ErrorCode::kOk, "");
   }
   return response;

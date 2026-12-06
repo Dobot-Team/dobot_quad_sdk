@@ -4,7 +4,7 @@
 
 ## C++
 
-测试由 `high_level/cpp/CMakeLists.txt` 构建，共 5 个 CTest：
+测试由 `high_level/cpp/CMakeLists.txt` 构建；不启用 gRPC 时 5 个，启用 gRPC 时再加 `test_motion_requests`，共 6 个：
 
 ```bash
 cmake -S high_level/cpp -B build/cpp-sdk -DDOBOT_QUAD_WITH_GRPC=OFF
@@ -20,6 +20,7 @@ test_io
 test_motion
 test_grpc_adapter
 test_polling_state
+test_motion_requests   # 仅 gRPC 构建；请求构造与参数边界，不连网
 ```
 
 测试专用 fake 在：

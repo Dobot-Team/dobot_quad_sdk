@@ -100,6 +100,7 @@ add_library(dobot_quad_client STATIC
   client/src/transport.cc
   client/src/state.cc
   client/src/motion.cc
+  client/src/motion_request.cc
   client/src/config.cc
   client/src/led.cc
   client/src/video.cc
@@ -133,6 +134,16 @@ if(DOBOT_QUAD_BUILD_TESTS)
       RUNTIME_OUTPUT_DIRECTORY "${DOBOT_QUAD_BIN_DIR}/tests")
     add_test(NAME test_${name} COMMAND test_${name})
   endforeach()
+
+  # Request builders only exist in the gRPC client build; they need no network.
+  if(DOBOT_QUAD_WITH_GRPC)
+    add_executable(test_motion_requests tests/test_motion_requests.cc)
+    target_include_directories(test_motion_requests PRIVATE client/src)
+    target_link_libraries(test_motion_requests PRIVATE dobot_quad_client)
+    set_target_properties(test_motion_requests PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY "${DOBOT_QUAD_BIN_DIR}/tests")
+    add_test(NAME test_motion_requests COMMAND test_motion_requests)
+  endif()
 endif()
 
 if(DOBOT_QUAD_BUILD_EXAMPLES AND DOBOT_QUAD_WITH_GRPC)

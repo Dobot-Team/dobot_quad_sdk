@@ -1,4 +1,10 @@
 // Motion API: state switching, locomotion, velocity, balance, choreography.
+//
+// Argument contract:
+//   - direction / gait / action names: invalid values throw std::invalid_argument;
+//   - distance, angle, speed ratio, turns, duration: clamped to the documented
+//     range, never rejected;
+//   - a false return means the transport or the robot failed; see Robot::last_error().
 #pragma once
 
 #include <functional>

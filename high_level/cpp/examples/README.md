@@ -42,6 +42,7 @@ Replace `<ip>` with the robot address, for example `192.168.5.2:50051`.
 - `rotation` direction: `0` left, `1` right; default angle `90°`. It also runs a circle after the rotation.
 - `follow_trajectory`/`velocity_sequence` send gRPC velocity chunks.
 - `combo_sequence` runs several motions; test it in an open area.
+- Invalid direction/gait exits with code `2` and prints the accepted values; distances and angles are clamped.
 
 ### IO
 

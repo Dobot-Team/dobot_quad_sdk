@@ -3,55 +3,38 @@
 #include <algorithm>
 #include <chrono>
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 
+#include "motion_request.h"
 #include "transport.h"
 
 namespace dobot_quad::client {
 namespace {
 
-grpc_comm::ExecuteSequenceRequest request(const std::string& name) {
-  grpc_comm::ExecuteSequenceRequest out;
-  auto* sequence = out.mutable_sequence();
-  sequence->set_sequence_id(name);
-  sequence->set_sequence_name(name);
-  out.set_immediate_start(true);
-  return out;
-}
+// Applies a temporary speed ratio and restores the previous one on scope exit,
+// including when the motion throws. Restoring is quiet: it must not overwrite
+// the motion result stored in Transport::last_error().
+class SpeedRatioScope {
+ public:
+  SpeedRatioScope(Transport& transport, int ratio) : transport_(transport) {
+    previous_ = transport_.state().current_speed_ratio();
+    if (previous_ <= 0) previous_ = -1;
+    transport_.set_speed_ratio(detail::clamp_ratio(ratio));
+  }
 
-void param(grpc_comm::Motion* motion, const std::string& key, float value) {
-  auto* item = motion->add_parameters();
-  item->set_key(key);
-  item->set_float_value(value);
-}
+  ~SpeedRatioScope() {
+    if (previous_ > 0) transport_.set_speed_ratio(previous_, /*update_error=*/false);
+  }
 
-void param(grpc_comm::Motion* motion, const std::string& key, int value) {
-  auto* item = motion->add_parameters();
-  item->set_key(key);
-  item->set_int_value(value);
-}
+  SpeedRatioScope(const SpeedRatioScope&) = delete;
+  SpeedRatioScope& operator=(const SpeedRatioScope&) = delete;
 
-void param(grpc_comm::Motion* motion, const std::string& key, const std::string& value) {
-  auto* item = motion->add_parameters();
-  item->set_key(key);
-  item->set_string_value(value);
-}
-
-float clamp_distance(float value) { return std::max(0.0f, std::min(3.0f, value)); }
-float clamp_angle(float value) { return std::max(0.0f, std::min(3600.0f, value)); }
-float clamp_signed_angle(float value) { return std::max(-180.0f, std::min(180.0f, value)); }
-int clamp_turns(int value) { return std::max(1, std::min(10, value)); }
-int clamp_ratio(int value) { return std::max(10, std::min(100, value)); }
-
-float clamp_balance(float value, const std::string& axis) {
-  if (axis == "height") return std::max(-0.08f, std::min(0.0f, value));
-  if (axis == "yaw") return std::max(-11.5f, std::min(11.5f, value));
-  if (axis == "roll") return std::max(-17.0f, std::min(17.0f, value));
-  return std::max(-11.5f, std::min(11.5f, value));
-}
-
-float clamp_duration(float value) { return std::max(0.5f, std::min(5.0f, value)); }
+ private:
+  Transport& transport_;
+  int previous_ = -1;
+};
 
 std::string make_velocity_string(const std::vector<VelocityStep>& steps) {
   std::string result;
@@ -62,17 +45,26 @@ std::string make_velocity_string(const std::vector<VelocityStep>& steps) {
   return result;
 }
 
-std::string normalize(std::string value) {
+std::string lowercase(std::string value) {
   std::transform(value.begin(), value.end(), value.begin(), ::tolower);
   return value;
+}
+
+std::string balance_axis(const std::string& id) {
+  if (id == "balance_height") return "height";
+  if (id == "balance_roll") return "roll";
+  if (id == "balance_yaw") return "yaw";
+  if (id == "balance_neutral") return "neutral";
+  if (id == "balance_pitch") return "pitch";
+  throw std::invalid_argument("unknown balance motion: " + id);
 }
 
 }  // namespace
 
 bool Motion::set_state(const std::string& state) {
   const auto resolved = state == "emergency" ? std::string("passive") : state;
-  auto req = request("switch_to_" + resolved);
-  req.mutable_sequence()->add_motions()->set_motion_id(resolved);
+  auto req = detail::sequence_request("switch_to_" + resolved);
+  detail::add_motion(req, resolved);
   return transport_.execute(req, progress_);
 }
 
@@ -105,7 +97,7 @@ bool Motion::atomic(const std::string& action) {
   static const std::map<std::string, double> sleeps = {
       {"twirl_jump", 2.0}, {"diag_step", 7.0}, {"hop_step", 4.0}, {"groove", 9.0},
       {"bounce", 7.0},     {"body_wave", 9.0}, {"hip_circle", 9.0}, {"head_circle", 9.0}};
-  const auto name = normalize(action);
+  const auto name = lowercase(action);
   const auto it = sleeps.find(name);
   if (it == sleeps.end()) {
     throw std::invalid_argument("unknown atomic action: " + action);
@@ -115,27 +107,12 @@ bool Motion::atomic(const std::string& action) {
 
 bool Motion::velocity_sequence(const std::string& steps, const std::string& gait,
                                int speed_ratio, bool stand_down_after) {
-  if (gait != "walk" && gait != "flying_trot" && gait != "wheel_loco") {
-    throw std::invalid_argument("unknown gait: " + gait);
-  }
-  int previous = -1;
+  auto req = detail::velocity_request(steps, gait, stand_down_after);
+  std::optional<SpeedRatioScope> speed_scope;
   if (speed_ratio >= 0) {
-    previous = transport_.state().current_speed_ratio();
-    if (previous <= 0) previous = -1;
-    transport_.set_speed_ratio(clamp_ratio(speed_ratio));
+    speed_scope.emplace(transport_, speed_ratio);
   }
-  auto req = request("velocity_demo");
-  auto* motion = req.mutable_sequence()->add_motions();
-  motion->set_motion_id(gait + "_velocity_seq");
-  param(motion, "velocity_sequence", steps);
-  if (stand_down_after) {
-    req.mutable_sequence()->add_motions()->set_motion_id("stand_down");
-  }
-  const bool ok = transport_.execute(req, progress_);
-  if (previous >= 0) {
-    transport_.set_speed_ratio(previous);
-  }
-  return ok;
+  return transport_.execute(req, progress_);
 }
 
 bool Motion::velocity_sequence(const std::vector<VelocityStep>& steps, const std::string& gait,
@@ -144,22 +121,12 @@ bool Motion::velocity_sequence(const std::vector<VelocityStep>& steps, const std
 }
 
 bool Motion::line_walk(int direction, float distance_m, int speed_ratio) {
-  int previous = -1;
+  auto req = detail::line_walk_request(direction, distance_m);
+  std::optional<SpeedRatioScope> speed_scope;
   if (speed_ratio >= 0) {
-    previous = transport_.state().current_speed_ratio();
-    if (previous <= 0) previous = -1;
-    transport_.set_speed_ratio(clamp_ratio(speed_ratio));
+    speed_scope.emplace(transport_, speed_ratio);
   }
-  auto req = request("line_walk");
-  auto* motion = req.mutable_sequence()->add_motions();
-  motion->set_motion_id("line_walk");
-  param(motion, "direction", direction);
-  param(motion, "distance", clamp_distance(distance_m));
-  const bool ok = transport_.execute(req, progress_);
-  if (previous >= 0) {
-    transport_.set_speed_ratio(previous);
-  }
-  return ok;
+  return transport_.execute(req, progress_);
 }
 
 bool Motion::walk_forward(float distance_m, int speed_ratio) { return line_walk(0, distance_m, speed_ratio); }
@@ -168,53 +135,39 @@ bool Motion::move_left(float distance_m, int speed_ratio) { return line_walk(2, 
 bool Motion::move_right(float distance_m, int speed_ratio) { return line_walk(3, distance_m, speed_ratio); }
 
 bool Motion::rotate(int direction, float angle_deg) {
-  auto req = request("rotation");
-  auto* motion = req.mutable_sequence()->add_motions();
-  motion->set_motion_id("rotation");
-  param(motion, "direction", direction == 1 ? 1 : 0);
-  param(motion, "angle", clamp_angle(angle_deg));
+  auto req = detail::rotation_request(direction, angle_deg);
   return transport_.execute(req, progress_);
 }
 
 bool Motion::rotate(const std::string& direction, float angle_deg) {
-  const auto norm = normalize(direction);
-  if (norm == "left") return rotate(0, angle_deg);
-  if (norm == "right") return rotate(1, angle_deg);
-  throw std::invalid_argument("rotate direction must be \"left\" or \"right\"");
+  return rotate(detail::resolve_rotate_name(direction), angle_deg);
 }
 bool Motion::rotate_left(float angle_deg) { return rotate(0, angle_deg); }
 bool Motion::rotate_right(float angle_deg) { return rotate(1, angle_deg); }
 
 bool Motion::circle(const std::string& direction, int turns) {
-  const auto norm = normalize(direction);
-  return rotate(norm == "right" ? 1 : 0, 360.0f * clamp_turns(turns));
+  return rotate(detail::resolve_rotate_name(direction),
+                360.0f * static_cast<float>(detail::clamp_turns(turns)));
 }
 
 bool Motion::rotate_walk(float angle_deg, float distance_m) {
-  const auto angle = clamp_signed_angle(angle_deg);
+  const auto angle = detail::clamp_signed_angle(angle_deg);
   const bool turned = angle >= 0.0f ? rotate(1, angle) : rotate(0, -angle);
-  return turned && walk_forward(clamp_distance(distance_m));
+  return turned && walk_forward(detail::clamp_distance(distance_m));
 }
 
 bool Motion::balance_motion(const std::string& id, float value, float duration,
                             const std::string& mode) {
-  std::string axis = "pitch";
-  if (id == "balance_height") axis = "height";
-  else if (id == "balance_roll") axis = "roll";
-  else if (id == "balance_yaw") axis = "yaw";
-  else if (id == "balance_neutral") axis = "neutral";
-  else if (id != "balance_pitch") throw std::invalid_argument("unknown balance motion: " + id);
+  const auto axis = balance_axis(id);
 
-  auto req = request("balance");
-  auto* sequence = req.mutable_sequence();
-  sequence->add_motions()->set_motion_id("balance_stand");
-  auto* motion = sequence->add_motions();
-  motion->set_motion_id(id);
-  float clamped = id == "balance_neutral" ? 0.0f : clamp_balance(value, axis);
+  auto req = detail::sequence_request("balance");
+  detail::add_motion(req, "balance_stand");
+  auto* motion = detail::add_motion(req, id);
+  float clamped = id == "balance_neutral" ? 0.0f : detail::clamp_balance(value, axis);
   if (axis == "yaw") clamped = -clamped;
-  param(motion, "value", clamped);
-  param(motion, "duration", clamp_duration(duration));
-  param(motion, "mode", mode);
+  detail::add_float_param(motion, "value", clamped);
+  detail::add_float_param(motion, "duration", detail::clamp_duration(duration));
+  detail::add_string_param(motion, "mode", mode);
   return transport_.execute(req, progress_);
 }
 
@@ -235,40 +188,31 @@ bool Motion::balance_neutral(float duration) {
 }
 
 bool Motion::balance_sequence(const std::vector<BalanceStep>& steps) {
-  auto req = request("balance_seq");
-  auto* sequence = req.mutable_sequence();
-  sequence->add_motions()->set_motion_id("balance_stand");
+  auto req = detail::sequence_request("balance_seq");
+  detail::add_motion(req, "balance_stand");
   for (const auto& step : steps) {
-    std::string axis = "pitch";
-    if (step.id == "balance_height") axis = "height";
-    else if (step.id == "balance_roll") axis = "roll";
-    else if (step.id == "balance_yaw") axis = "yaw";
-    else if (step.id == "balance_neutral") axis = "neutral";
-    else if (step.id != "balance_pitch") throw std::invalid_argument("unknown balance motion: " + step.id);
+    const auto axis = balance_axis(step.id);
 
-    auto* motion = sequence->add_motions();
-    motion->set_motion_id(step.id);
-    float value = step.id == "balance_neutral" ? 0.0f : clamp_balance(step.value, axis);
+    auto* motion = detail::add_motion(req, step.id);
+    float value = step.id == "balance_neutral" ? 0.0f : detail::clamp_balance(step.value, axis);
     if (axis == "yaw") value = -value;
-    param(motion, "value", value);
-    param(motion, "duration", clamp_duration(step.duration));
-    param(motion, "mode", step.mode);
+    detail::add_float_param(motion, "value", value);
+    detail::add_float_param(motion, "duration", detail::clamp_duration(step.duration));
+    detail::add_string_param(motion, "mode", step.mode);
   }
   return transport_.execute(req, progress_);
 }
 
 bool Motion::pose_motion(const std::string& id, float duration, float roll, float pitch, float yaw,
                          float height) {
-  auto req = request("pose");
-  auto* sequence = req.mutable_sequence();
-  sequence->add_motions()->set_motion_id("balance_stand");
-  auto* motion = sequence->add_motions();
-  motion->set_motion_id(id);
-  param(motion, "roll", clamp_balance(roll, "roll"));
-  param(motion, "pitch", clamp_balance(pitch, "pitch"));
-  param(motion, "yaw", -clamp_balance(yaw, "yaw"));
-  param(motion, "height", clamp_balance(height, "height"));
-  param(motion, "duration", std::max(1.0f, std::min(5.0f, duration)));
+  auto req = detail::sequence_request("pose");
+  detail::add_motion(req, "balance_stand");
+  auto* motion = detail::add_motion(req, id);
+  detail::add_float_param(motion, "roll", detail::clamp_balance(roll, "roll"));
+  detail::add_float_param(motion, "pitch", detail::clamp_balance(pitch, "pitch"));
+  detail::add_float_param(motion, "yaw", -detail::clamp_balance(yaw, "yaw"));
+  detail::add_float_param(motion, "height", detail::clamp_balance(height, "height"));
+  detail::add_float_param(motion, "duration", std::max(1.0f, std::min(5.0f, duration)));
   return transport_.execute(req, progress_);
 }
 
@@ -284,8 +228,8 @@ void Motion::set_progress_callback(std::function<void(const Progress&)> callback
 }
 
 bool Motion::kill() {
-  auto req = request("kill");
-  req.mutable_sequence()->add_motions()->set_motion_id("kill_robot");
+  auto req = detail::sequence_request("kill");
+  detail::add_motion(req, "kill_robot");
   return transport_.execute(req, progress_);
 }
 
