@@ -16,12 +16,12 @@ shift || true
 
 if ! command -v "${MVN}" >/dev/null 2>&1; then
   echo "error: Maven not found (looked for '${MVN}'). Install Maven 3.8+ or set MVN=/path/to/mvn." >&2
-  echo "       See README.md section 1." >&2
+  echo "       See README.md section 3 (Installation)." >&2
   exit 2
 fi
 if ! command -v java >/dev/null 2>&1; then
   echo "error: java not found. Install JDK 17+ and put its bin/ on PATH (export JAVA_HOME=...)." >&2
-  echo "       See README.md section 1." >&2
+  echo "       See README.md section 3 (Installation)." >&2
   exit 2
 fi
 
