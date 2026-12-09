@@ -116,7 +116,9 @@ proto **不复制**：构建直接编译 [`../cpp/proto/grpc_service.proto`](../
 
 ## 平台说明
 
-- 本仓库在 macOS arm64（Temurin 17.0.21）上验证。
+- 已在 macOS arm64 与 Ubuntu 22.04 x86_64（Temurin 17.0.21）验证：`mvn clean test` 28/28；
+  并用 `CurrentState`、`ListMotions`、`WalkSequence` 对 `robot_controller` 仿真
+  （`./main miniQuad sim`，gRPC :50051）做过端到端验证。
 - gRPC 方法描述符由 `ServiceMethods.java` 手写声明。`protoc-gen-grpc-java` 对 `osx-aarch_64`
   只发布 x86_64 二进制，没有 Rosetta 的 Apple Silicon 机器上 Maven 构建会失败；消息仍由 `protoc`
   生成，只有 7 个方法描述符是手写的。详见 [COMPAT.md](COMPAT.md)。

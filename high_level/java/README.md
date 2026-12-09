@@ -118,7 +118,9 @@ IDL.
 
 ## Platform notes
 
-- Tested on macOS arm64 (Temurin 17.0.21) in this repository.
+- Verified on macOS arm64 (Temurin 17.0.21) and Ubuntu 22.04 x86_64 (Temurin 17.0.21):
+  `mvn clean test` 28/28, plus an end-to-end run of `CurrentState`, `ListMotions` and
+  `WalkSequence` against `robot_controller` sim (`./main miniQuad sim`, gRPC :50051).
 - gRPC method descriptors are declared by hand in `ServiceMethods.java`. `protoc-gen-grpc-java` is
   published only as an x86_64 binary for `osx-aarch_64`, which breaks the Maven build on
   Apple-silicon Macs without Rosetta. Messages still come from `protoc`; only the 7 method
