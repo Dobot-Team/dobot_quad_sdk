@@ -390,6 +390,76 @@ Walks toward specified direction angle.
 | `angle`    | **[-180, 180]°** | Target direction angle (positive=right, negative=left) |
 | `distance` | **[0, 3] m**     | Walking distance                                       |
 
+### 2.8.4 rotate_rad / rotate_deg / rotate_to — higher-precision in-place rotation
+
+| Method | Input | Notes |
+| --- | --- | --- |
+| `rotate_rad(angle_rad, ...)` | radians | positive = right/CW, negative = left; angles beyond 2π run in steps of ≤170° |
+| `rotate_deg(angle_deg, ...)` | degrees | convenience wrapper over `rotate_rad` |
+| `rotate_to(target_rad, ...)` | radians | absolute heading, shortest path |
+| `get_yaw_rad(samples=5)` | — | current yaw (median of N samples), `None` if telemetry is unavailable |
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `tol` | `0.1` rad | required accuracy; `ok` is True only when `|error_rad| <= tol` |
+| `speed_ratio` | `None` | speed ratio [10, 100] for this rotation; `None` keeps the current one |
+| `settle` | `0.35` s | settle time after each motion before measuring; raise it when a payload is mounted |
+| `max_attempts` | auto | maximum number of commands; auto = one per 170° plus two corrections (never below 4). Large / multi-turn angles need more |
+| `timeout` | auto | overall timeout; auto = at least 30 s, scaled with the angle |
+| `show_progress` | `False` | print every command and measurement |
+
+Returns `RotateResult`: `ok`, `target_rad`, `achieved_rad`, `error_rad`,
+`error_deg`, `delta_rad` (how far it really turned), `attempts`, `elapsed_s`,
+`message`.
+
+=== "Python"
+
+    ```python
+    from dobot_quad import RobotClient
+
+    robot = RobotClient("192.168.5.2:50051")
+    robot.balance_stand()
+
+    r = robot.rotate_deg(90, tol=0.1, speed_ratio=15)   # +90° = turn right
+    print(r)   # OK: target=90.00°, achieved=89.62°, error=-0.38° (-0.0066 rad), ...
+    if not r.ok:
+        print("missed tolerance:", r.message)
+
+    robot.rotate_rad(-1.5708)          # -90° = turn left
+    robot.rotate_to(0.0)               # face the heading 0 rad (shortest path)
+    ```
+
+=== "C++"
+
+    ```cpp
+    robot::Client client("192.168.5.2:50051");
+    robot::enable_safety_ready(client);
+    client.balance_stand();
+
+    robot::RotateResult r = client.rotate_deg(90.0f, 0.1f, 15);   // +90 = right
+    if (!r.ok)
+        std::cout << "missed tolerance: " << r.message << std::endl;
+
+    client.rotate_rad(-1.5708f);       // -90 = left
+    client.rotate_to(0.0f);            // face heading 0 rad (shortest path)
+    ```
+
+Examples: `high_level/python/examples/e8b_rotate_feedback.py` and
+`high_level/cpp/e13_rotate_closed_loop.cpp` show the API usage.
+
+#### Error messages
+
+| `message` contains | Cause | Fix |
+| --- | --- | --- |
+| `no yaw feedback` | `GetRobotState` failed or `ori_body` is empty | check the connection and the robot state |
+| `did not rotate` | yaw did not change at all | robot in a non-walking state, e-stop active, or blocked |
+| `rotation command rejected` | the server rejected the motion | switch to an allowed state (`balance_stand`/`walk`; wheeled: `wheel_loco`, not `drift`) |
+| `no progress` | slipping or kinematic limit reached | lower `speed_ratio`, check floor and payload |
+| `not converged after` | not converged within `max_attempts` | raise `max_attempts`, lower speed, check slip |
+| `timeout after` | robot slow or unresponsive | check state/network, raise `timeout` |
+| `yaw jumped` | measured yaw changed far more than commanded (odometry reset / slip); the loop re-reads once and then aborts | retry; check the floor and the robot state |
+| `rotation exceeded the request` | accumulated turn passed the target by more than 90°; safety guard aborted | retry; check for external pushing |
+
 ## 2.9 Balance Actions Interface
 
 !!! warning "Legged Robot Only"
@@ -1216,6 +1286,19 @@ Arduino-style sequential blocking calls — each function blocks until motion co
 be played by any standard player. The script itself is a few lines of API calls
 (see [2.15](#215-camera-video-streaming)).
 
+### E13: Closed-loop Rotation
+
+    ```bash
+    # Python (e8b)
+    python examples/e8b_rotate_feedback.py 192.168.5.2:50051 90 --tol 0.1
+    # C++ (e13)
+    ./e13_rotate_closed_loop 192.168.5.2:50051 90 --tol 0.1
+    ```
+
+Turns in place with yaw feedback: reads `get_yaw_rad()`, calls `rotate_deg()`,
+prints the `RotateResult` (`ok`, `error`, `delta`, `attempts`) and turns back with
+`rotate_rad()`. Shows the difference from the open-loop `rotate()` (see [2.8.4](#284-rotate_rad-rotate_deg-rotate_to-higher-precision-in-place-rotation)).
+
 ## Parameter Quick Reference
 
 | Parameter                           | Range                                                | Functions                                                                     |
@@ -1223,6 +1306,8 @@ be played by any standard player. The script itself is a few lines of API calls
 | speed_ratio                         | [10, 100]                                            | set_speed_ratio; optional override: line_walk, velocity_sequence, rotate_walk |
 | distance                            | **[0, 3] m**                                         | walk_forward, walk_backward, move_left, move_right, rotate_walk               |
 | angle (rotate)                      | [0, 3600]°                                            | rotate, rotate_left, rotate_right                                             |
+| angle (rotate_rad / rotate_deg)     | any (multi-turn allowed)                              | rotate_rad, rotate_deg                                                        |
+| tol (closed-loop rotation)          | ≥ 0, default 0.1 rad                                  | rotate_rad, rotate_deg, rotate_to                                             |
 | angle (rotate_walk)                 | **[-180, 180]°**                                     | rotate_walk                                                                   |
 | turns                               | **[1, 10]**                                          | circle                                                                        |
 | balance value (rpy)                 | roll: [-17.0, 17.0]°, pitch: [-11.5, 11.5]°, yaw: [-11.5, 11.5]° | balance_pitch/yaw/roll, balance_sequence                                      |

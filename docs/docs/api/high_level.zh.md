@@ -390,6 +390,75 @@ SDK 通过 `get_robot_type()` 自动检测连接的机器人类型（点足 `min
 | `angle`    | **[-180, 180]°** | 目标方向角度（正数=右，负数=左） |
 | `distance` | **[0, 3] m**     | 行走距离                         |
 
+### 8.4 rotate_rad / rotate_deg / rotate_to —— 精度更高的原地转向
+
+| 接口 | 输入 | 说明 |
+| --- | --- | --- |
+| `rotate_rad(angle_rad, ...)` | 弧度 | 正值 = 右转（顺时针），负值 = 左转；超过 2π 时内部按 ≤170° 分步 |
+| `rotate_deg(angle_deg, ...)` | 度 | `rotate_rad` 的角度制封装 |
+| `rotate_to(target_rad, ...)` | 弧度 | 转到指定绝对朝向，走最短路径 |
+| `get_yaw_rad(samples=5)` | — | 当前偏航角（多帧中位数），读取失败返回 `None` |
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `tol` | `0.1` rad | 精度要求；仅当 `|error_rad| <= tol` 时 `ok` 为 True |
+| `speed_ratio` | `None` | 本次转向的速度比 [10, 100]，`None` 表示沿用当前值 |
+| `settle` | `0.35` s | 每次动作后的静置时间；有背包时建议加大 |
+| `max_attempts` | 自动 | 最多下发次数；自动 = 每 170° 一次 + 2 次纠偏（不少于 4）。大角度 / 多圈需自动加大 |
+| `timeout` | 自动 | 总超时；自动 = 不少于 30 s，随角度放大 |
+| `show_progress` | `False` | 打印每次下发与测量 |
+
+返回 `RotateResult`：`ok`、`target_rad`、`achieved_rad`、`error_rad`、
+`error_deg`、`delta_rad`（本次实际转过角度）、`attempts`、`elapsed_s`、`message`。
+
+=== "Python"
+
+    ```python
+    from dobot_quad import RobotClient
+
+    robot = RobotClient("192.168.5.2:50051")
+    robot.balance_stand()
+
+    r = robot.rotate_deg(90, tol=0.1, speed_ratio=15)   # +90° = 右转
+    print(r)   # OK: target=90.00°, achieved=89.62°, error=-0.38° (-0.0066 rad), ...
+    if not r.ok:
+        print("未达到精度：", r.message)
+
+    robot.rotate_rad(-1.5708)          # -90° = 左转
+    robot.rotate_to(0.0)               # 转到 0 rad 朝向（最短路径）
+    ```
+
+=== "C++"
+
+    ```cpp
+    robot::Client client("192.168.5.2:50051");
+    robot::enable_safety_ready(client);
+    client.balance_stand();
+
+    robot::RotateResult r = client.rotate_deg(90.0f, 0.1f, 15);   // +90 = 右转
+    if (!r.ok)
+        std::cout << "未达到精度: " << r.message << std::endl;
+
+    client.rotate_rad(-1.5708f);       // -90 = 左转
+    client.rotate_to(0.0f);            // 转到 0 rad 朝向（最短路径）
+    ```
+
+示例：`high_level/python/examples/e8b_rotate_feedback.py`、
+`high_level/cpp/e13_rotate_closed_loop.cpp`（演示接口用法）。
+
+#### 常见错误对照
+
+| `message` 包含 | 原因 | 处理 |
+| --- | --- | --- |
+| `no yaw feedback` | `GetRobotState` 失败或 `ori_body` 为空 | 检查连接与本体状态 |
+| `did not rotate` | 偏航角完全没变化 | 状态不对（如 `passive`）、急停生效或被阻挡 |
+| `rotation command rejected` | 服务端拒绝该动作 | 切到允许的状态（`balance_stand`/`walk`；轮足需 `wheel_loco`，`drift` 不支持） |
+| `no progress` | 打滑或触达转向限制 | 降低 `speed_ratio`，检查地面与负载 |
+| `not converged after` | 在 `max_attempts` 内未收敛 | 加大 `max_attempts`、降速、排查打滑 |
+| `timeout after` | 本体响应慢或未响应 | 检查状态/网络，加大 `timeout` |
+| `yaw jumped` | 实测偏航变化远超指令（里程计跳变 / 滑移），复测一次后仍异常则中止 | 重试；检查地面与机器人状态 |
+| `rotation exceeded the request` | 累计转角超过目标 + 90°，安全阀中止 | 重试；排查是否被外力推动 |
+
 ## 9. 平衡动作接口
 
 !!! warning "仅限点足机器人"
@@ -1185,6 +1254,19 @@ Arduino 风格的顺序阻塞调用 — 每个函数会阻塞直到动作完成�
 `--pull` 会用 ffmpeg 打开返回的地址，说明这个地址能被任意标准播放器使用。脚本
 本身只是几行 API 调用（见 [15. 视频流获取](#15)）。
 
+### E13: 闭环原地转向
+
+    ```bash
+    # Python（e8b）
+    python examples/e8b_rotate_feedback.py 192.168.5.2:50051 90 --tol 0.1
+    # C++（e13）
+    ./e13_rotate_closed_loop 192.168.5.2:50051 90 --tol 0.1
+    ```
+
+带偏航反馈的原地转向：读取 `get_yaw_rad()`，调用 `rotate_deg()` 并打印
+`RotateResult`，再用 `rotate_rad()` 转回。可与开环 `rotate()` 对照（见
+[8.4](#84-rotate_rad-rotate_deg-rotate_to)）。
+
 ## 参数范围速查表
 
 | 参数                            | 范围                                                 | 涉及函数                                                             |
@@ -1192,6 +1274,8 @@ Arduino 风格的顺序阻塞调用 — 每个函数会阻塞直到动作完成�
 | speed_ratio                     | [10, 100]                                            | set_speed_ratio；可选覆盖: line_walk, velocity_sequence, rotate_walk |
 | distance                        | **[0, 3] m**                                         | walk_forward, walk_backward, move_left, move_right, rotate_walk      |
 | angle (rotate)                  | [0, 3600]°                                            | rotate, rotate_left, rotate_right                                    |
+| angle (rotate_rad / rotate_deg) | 任意（支持多圈）                                      | rotate_rad, rotate_deg                                               |
+| tol（闭环转向）                 | ≥ 0，默认 0.1 rad                                    | rotate_rad, rotate_deg, rotate_to                                    |
 | angle (rotate_walk)             | **[-180, 180]°**                                     | rotate_walk                                                          |
 | turns                           | **[1, 10]**                                          | circle                                                               |
 | balance value (rpy)             | roll: [-17.0, 17.0]°, pitch: [-11.5, 11.5]°, yaw: [-11.5, 11.5]° | balance_pitch/yaw/roll, balance_sequence                             |

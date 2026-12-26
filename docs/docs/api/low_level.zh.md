@@ -402,6 +402,7 @@ python3 e3_led_control_pub.py
 | `gyroscope`     | float[3] | rad/s | 陀螺仪角速度 [x, y, z]    |
 | `accelerometer` | float[3] | m/s²  | 加速度计 [x, y, z]        |
 | `rpy`           | float[3] | rad   | 欧拉角 [roll, pitch, yaw] |
+| `bias_calibrated` | uint8  | -     | IMU 零偏校准标志（0/1，v0.26.6 起） |
 
 #### 示例代码
 

@@ -28,6 +28,7 @@ Usage:
 
 import atexit
 import grpc
+import math
 import signal
 import sys
 import time
@@ -153,6 +154,17 @@ MAX_DANCE_SECONDS = 128.0
 DEFAULT_WAVE_SECONDS = 5.0
 FIXED_WAVE_TAIL_SECONDS = 2.0
 
+#: In-place rotation with angle feedback (rotate_rad / rotate_deg / rotate_to).
+DEFAULT_ROTATE_TOL_RAD = 0.1              # target accuracy: 0.1 rad ~= 5.73 deg
+DEFAULT_ROTATE_SETTLE_S = 0.35            # settle before measuring; let the body stop swaying
+DEFAULT_ROTATE_TIMEOUT_S = 30.0
+DEFAULT_ROTATE_MAX_ATTEMPTS = 4           # including the initial coarse move
+ROTATE_YAW_SAMPLES = 5                    # yaw samples per measurement (median)
+ROTATE_YAW_INTERVAL_S = 0.02
+ROTATE_MAX_STEP_RAD = math.radians(170.0)  # per-command cap; keeps the yaw delta unambiguous
+ROTATE_NO_RESPONSE_RAD = 1e-3             # yaw change below this means "no response"
+ROTATE_STALL_RAD = 0.005                  # error improvement below this counts as a stall
+
 
 
 class Leg(IntEnum):
@@ -189,6 +201,36 @@ class LegLedConfig:
     g: int = 0              # Green channel [0, 255]
     b: int = 0              # Blue channel [0, 255]
     brightness: int = -1    # [0, 255]; -1 keeps cached brightness
+
+
+@dataclass
+class RotateResult:
+    """Result of a closed-loop in-place rotation (rotate_rad / rotate_deg / rotate_to)."""
+
+    ok: bool                 # True when |error_rad| <= tol
+    target_rad: float        # Absolute target (rotate_to) or start-yaw + relative angle
+    achieved_rad: float      # Measured yaw after the last attempt (rad)
+    error_rad: float         # target_rad - achieved_rad (wrapped to ±pi for rotate_to)
+    attempts: int            # Number of commands sent, including the coarse one
+    elapsed_s: float         # Wall-clock duration (s)
+    message: str = ""
+
+    @property
+    def error_deg(self) -> float:
+        """Measured error in degrees."""
+        return math.degrees(self.error_rad)
+
+    def __str__(self) -> str:
+        status = "OK" if self.ok else "FAILED"
+        text = (
+            f"{status}: target={math.degrees(self.target_rad):.2f}°, "
+            f"achieved={math.degrees(self.achieved_rad):.2f}°, "
+            f"error={self.error_deg:+.2f}° ({self.error_rad:+.4f} rad), "
+            f"attempts={self.attempts}, {self.elapsed_s:.2f}s"
+        )
+        if self.message and not self.ok:
+            text += f" | {self.message}"
+        return text
 
 
 
@@ -284,6 +326,11 @@ def clamp_angle_signed(angle):
 def clamp_turns(turns):
     """Clamp turns to [1, 10]."""
     return _clamp(int(turns), 1, 10)
+
+
+def _wrap_pi(angle_rad):
+    """Wrap an angle to (-pi, pi]."""
+    return math.atan2(math.sin(angle_rad), math.cos(angle_rad))
 
 
 def clamp_balance_value(value, axis):
@@ -778,7 +825,8 @@ class RobotClient:
                         m.parameters.add(key=k, string_value=v)
 
         req = pb.ExecuteSequenceRequest(sequence=seq, immediate_start=True)
-        print("Running... (Ctrl+C to stop)")
+        if show_progress:
+            print("Running... (Ctrl+C to stop)")
 
         last_line = ""
         try:
@@ -786,7 +834,7 @@ class RobotClient:
                 if p.is_final:
                     if not p.success:
                         print(f"Error: {p.message}")
-                    else:
+                    elif show_progress:
                         print("Done.")
                     return p
                 if show_progress:
@@ -1222,6 +1270,411 @@ class RobotClient:
         if first is None or (hasattr(first, "success") and not first.success):
             return first
         return self.walk_forward(distance, speed_ratio, show_progress)
+
+    # -----------------------------------------------------------------
+    # Rotation with angle feedback (closed loop, accuracy-checked)
+    # -----------------------------------------------------------------
+
+    def get_yaw_rad(self, samples=ROTATE_YAW_SAMPLES, interval=ROTATE_YAW_INTERVAL_S):
+        """Read the current yaw angle (rad) as the median of several samples.
+
+        Source: ``GetRobotState`` → ``robot_state.ori_body`` (rpy, rad). The
+        median filter removes single-frame glitches and residual body sway
+        right after the robot stops.
+
+        Returns:
+            float or None: yaw in rad, or None when telemetry is unavailable.
+        """
+        n = max(1, int(samples))
+        vals = []
+        for i in range(n):
+            try:
+                res = self.get_state()
+            except grpc.RpcError:
+                return None
+            if not res.success:
+                return None
+            ori = list(getattr(res.robot_state, "ori_body", []) or [])
+            if len(ori) < 3:
+                return None
+            vals.append(float(ori[2]))
+            if interval and i + 1 < n:
+                time.sleep(interval)
+        vals.sort()
+        return vals[n // 2]
+
+    def rotate_rad(
+        self,
+        angle_rad,
+        *,
+        tol=DEFAULT_ROTATE_TOL_RAD,
+        speed_ratio=None,
+        settle=DEFAULT_ROTATE_SETTLE_S,
+        max_attempts=None,
+        timeout=None,
+        show_progress=False,
+    ):
+        """Rotate in place by a relative angle (radians) with closed-loop accuracy.
+
+        Unlike :meth:`rotate`, which only sends the command, this method reads the
+        yaw feedback, measures the achieved angle after the robot settles and keeps
+        correcting with small steps until ``|error| <= tol`` (default 0.1 rad ≈ 5.7°).
+
+        Args:
+            angle_rad: Relative angle (rad). **Positive = turn right (clockwise)**, negative = left.
+                Angles beyond 2*pi are executed in steps of at most 170°.
+            tol: Allowed absolute error (rad), default 0.1.
+            speed_ratio: Speed ratio [10, 100] for this rotation; None keeps the current one.
+            settle: Settle time after each motion (s), default 0.35. On a backpack-loaded
+                robot, do not go below 0.3 or the measurement picks up residual sway.
+            max_attempts: Maximum number of commands (None = derived from the angle:
+                one command per 170° plus two corrections, never below 4).
+            timeout: Overall timeout (s), None = derived from the angle (never below 30 s).
+            show_progress: Print each command and measurement.
+
+        Returns:
+            RotateResult: ``ok`` is True when ``|error_rad| <= tol``; otherwise
+            ``message`` explains why (no response / out of tolerance / timeout / stalled /
+            no feedback).
+        """
+        return self._rotate_closed_loop(
+            angle_rad=float(angle_rad),
+            absolute=False,
+            tol=tol,
+            speed_ratio=speed_ratio,
+            settle=settle,
+            max_attempts=max_attempts,
+            timeout=timeout,
+            show_progress=show_progress,
+        )
+
+    def rotate_deg(self, angle_deg, **kwargs):
+        """Rotate in place by a relative angle (degrees). Positive = right, negative = left.
+
+        Same parameters as :meth:`rotate_rad`; the angle is converted to radians
+        so both variants share one closed-loop implementation.
+        """
+        return self.rotate_rad(math.radians(float(angle_deg)), **kwargs)
+
+    def rotate_to(
+        self,
+        target_rad,
+        *,
+        tol=DEFAULT_ROTATE_TOL_RAD,
+        speed_ratio=None,
+        settle=DEFAULT_ROTATE_SETTLE_S,
+        max_attempts=None,
+        timeout=None,
+        show_progress=False,
+    ):
+        """Rotate to an absolute heading (rad), taking the shortest path.
+
+        The heading comes from the robot's own ``ori_body[2]``; its zero point is
+        defined by the robot and may drift slowly over long sessions. That is fine
+        for a single move. If you need a long-lived reference, read
+        :meth:`get_yaw_rad` once and use :meth:`rotate_rad` deltas instead.
+
+        Note:
+            A heading has a single shortest path, so a multi-turn target is
+            meaningless here: ``rotate_to(radians(1800))`` is the same as
+            ``rotate_to(0)`` and the robot will not turn five times. Use
+            :meth:`rotate_rad` / :meth:`rotate_deg` for several turns; a
+            ``RuntimeWarning`` is emitted when ``|target_rad|`` exceeds 2*pi.
+
+        Other parameters are the same as :meth:`rotate_rad`.
+        """
+        if abs(float(target_rad)) > 2.0 * math.pi:
+            warnings.warn(
+                f"rotate_to() takes the shortest path, so {math.degrees(float(target_rad)):.1f}° "
+                "collapses to the wrapped heading; use rotate_rad()/rotate_deg() for multi-turn "
+                "rotations",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+        return self._rotate_closed_loop(
+            angle_rad=float(target_rad),
+            absolute=True,
+            tol=tol,
+            speed_ratio=speed_ratio,
+            settle=settle,
+            max_attempts=max_attempts,
+            timeout=timeout,
+            show_progress=show_progress,
+        )
+
+    def _rotate_closed_loop(
+        self,
+        angle_rad,
+        *,
+        absolute,
+        tol,
+        speed_ratio,
+        settle,
+        max_attempts,
+        timeout,
+        show_progress,
+    ):
+        """Internal: closed-loop in-place rotation.
+
+        ``absolute=False``: ``angle_rad`` is a relative angle (may span multiple
+        turns; internally split into steps of at most 170°).
+        ``absolute=True``: ``angle_rad`` is the target heading (shortest path).
+        """
+        t0 = time.monotonic()
+        tol = abs(float(tol)) if tol else DEFAULT_ROTATE_TOL_RAD
+        settle = max(0.0, float(settle))
+
+        # Budget grows with the angle: one command per step of at most 170° plus
+        # corrections. A fixed budget of 4 commands cannot converge beyond ~±340°,
+        # which is why multi-turn rotations used to end with "not converged".
+        segments = max(1, math.ceil(abs(float(angle_rad)) / ROTATE_MAX_STEP_RAD))
+        if max_attempts is None:
+            max_attempts = max(DEFAULT_ROTATE_MAX_ATTEMPTS, segments + 2)
+        max_attempts = max(1, int(max_attempts))
+        if timeout is None:
+            timeout = max(DEFAULT_ROTATE_TIMEOUT_S, 20.0 * segments)
+        timeout = float(timeout)
+
+        yaw = self.get_yaw_rad()
+        if yaw is None:
+            return RotateResult(
+                ok=False,
+                target_rad=float("nan"),
+                achieved_rad=float("nan"),
+                error_rad=float("nan"),
+                attempts=0,
+                elapsed_s=0.0,
+                message="no yaw feedback from GetRobotState; check the connection and the robot state",
+            )
+
+        yaw_start = yaw
+        target = angle_rad if absolute else yaw + angle_rad
+
+        # Always remember the ratio: the loop may lower it for the final approach.
+        prev_sr = self._speed_ratio
+        if speed_ratio is not None:
+            self.set_speed_ratio(clamp_speed_ratio(speed_ratio))
+
+        attempts = 0
+        last_abs_err = None
+        stalls = 0
+        right_increases_yaw = None  # learned from the first measured step
+        bias = 0.0  # measured per-command overshoot (achieved - commanded, yaw frame)
+        bias_n = 0
+        target_mapped = False
+        slowed_down = False
+        try:
+            while True:
+                err = target - yaw
+                if absolute:
+                    err = _wrap_pi(err)
+                abs_err = abs(err)
+
+                if abs_err <= tol:
+                    return RotateResult(
+                        ok=True,
+                        target_rad=target,
+                        achieved_rad=yaw,
+                        error_rad=err,
+                        attempts=attempts,
+                        elapsed_s=time.monotonic() - t0,
+                        message="ok",
+                    )
+
+                if attempts >= max_attempts:
+                    return RotateResult(
+                        ok=False,
+                        target_rad=target,
+                        achieved_rad=yaw,
+                        error_rad=err,
+                        attempts=attempts,
+                        elapsed_s=time.monotonic() - t0,
+                        message=(
+                            f"not converged after {max_attempts} attempts "
+                            f"(error {abs_err:.3f} rad)"
+                        ),
+                    )
+                if time.monotonic() - t0 > float(timeout):
+                    return RotateResult(
+                        ok=False,
+                        target_rad=target,
+                        achieved_rad=yaw,
+                        error_rad=err,
+                        attempts=attempts,
+                        elapsed_s=time.monotonic() - t0,
+                        message=f"timeout after {timeout}s (error {abs_err:.3f} rad)",
+                    )
+
+                # Pre-compensate the measured per-command overshoot: a command of
+                # ``want`` lands about ``want + bias`` (the overshoot is always in the
+                # commanded direction), so ask for ``err`` minus that overshoot.
+                want = err - bias * (1.0 if err >= 0 else -1.0) if bias_n else err
+                if abs(want) < math.radians(1.0) and abs_err > tol:
+                    # The compensated request collapsed to ~0: still make a minimal
+                    # correction at low speed instead of sending a no-op command.
+                    want = math.radians(1.0) * (1.0 if err >= 0 else -1.0)
+                # The first command only learns the sign convention, so keep it
+                # below 90°: a step that ends up beyond 180° (overshoot included)
+                # would wrap and teach the loop the wrong direction.
+                step_cap = math.pi / 2.0 if right_increases_yaw is None else ROTATE_MAX_STEP_RAD
+                step = _clamp(want, -step_cap, step_cap)
+                if right_increases_yaw is None:
+                    go_right = step > 0
+                else:
+                    go_right = (step > 0) == (right_increases_yaw > 0)
+                direction = "right" if go_right else "left"
+                step_deg = abs(math.degrees(step))
+
+                # The overshoot grows with speed: slow down for the final approach.
+                if not slowed_down and step_deg < 20.0:
+                    slowed_down = True
+                    if self._speed_ratio > 10:
+                        self.set_speed_ratio(10)
+
+                if show_progress:
+                    print(
+                        f"  [rotate] #{attempts + 1} {direction} {step_deg:.2f}° "
+                        f"(target {math.degrees(target):.2f}°, current {math.degrees(yaw):.2f}°, "
+                        f"error {math.degrees(err):+.2f}°)"
+                    )
+
+                res = self.rotate(direction, step_deg, show_progress=False)
+                attempts += 1
+                if res is None or not getattr(res, "success", False):
+                    msg = getattr(res, "message", "") if res is not None else "command cancelled"
+                    return RotateResult(
+                        ok=False,
+                        target_rad=target,
+                        achieved_rad=yaw,
+                        error_rad=err,
+                        attempts=attempts,
+                        elapsed_s=time.monotonic() - t0,
+                        message=(
+                            f"rotation command rejected: {msg or 'unknown reason'} "
+                            "(make sure the robot is in a state that allows rotation)"
+                        ),
+                    )
+
+                if settle:
+                    time.sleep(settle)
+
+                yaw_new = self.get_yaw_rad()
+                if yaw_new is None:
+                    return RotateResult(
+                        ok=False,
+                        target_rad=target,
+                        achieved_rad=yaw,
+                        error_rad=err,
+                        attempts=attempts,
+                        elapsed_s=time.monotonic() - t0,
+                        message="lost yaw feedback after the rotation",
+                    )
+
+                delta = _wrap_pi(yaw_new - yaw)
+
+                # A jump far larger than the command means the estimate moved under
+                # us (odometry reset, slip, state transition). Re-read once, then
+                # abort instead of chasing a bogus target.
+                allowed = abs(step) + math.radians(20.0)
+                if abs(delta) > allowed:
+                    time.sleep(settle if settle > 0 else 0.2)
+                    yaw_retry = self.get_yaw_rad()
+                    if yaw_retry is not None:
+                        delta = _wrap_pi(yaw_retry - yaw)
+                    if abs(delta) > allowed:
+                        return RotateResult(
+                            ok=False,
+                            target_rad=target,
+                            achieved_rad=yaw,
+                            error_rad=err,
+                            attempts=attempts,
+                            elapsed_s=time.monotonic() - t0,
+                            message=(
+                                f"yaw jumped {math.degrees(delta):+.1f}° for a "
+                                f"{math.degrees(step):.1f}° command: odometry reset or slip, aborting"
+                            ),
+                        )
+                yaw += delta
+
+                if abs(yaw - yaw_start) > abs(angle_rad) + math.radians(90.0):
+                    return RotateResult(
+                        ok=False,
+                        target_rad=target,
+                        achieved_rad=yaw,
+                        error_rad=err,
+                        attempts=attempts,
+                        elapsed_s=time.monotonic() - t0,
+                        message="rotation exceeded the request by more than 90°, aborting",
+                    )
+
+                if right_increases_yaw is None:
+                    if abs(delta) < ROTATE_NO_RESPONSE_RAD:
+                        return RotateResult(
+                            ok=False,
+                            target_rad=target,
+                            achieved_rad=yaw,
+                            error_rad=err,
+                            attempts=attempts,
+                            elapsed_s=time.monotonic() - t0,
+                            message=(
+                                "robot did not rotate (yaw unchanged): check the FSM "
+                                "state, e-stop and obstacle avoidance"
+                            ),
+                        )
+                    # Learn the sign convention instead of assuming one.
+                    right_increases_yaw = 1.0 if (delta > 0) == go_right else -1.0
+                    if not absolute and not target_mapped:
+                        # The API sign is physical (positive = right/clockwise); map it
+                        # into this robot's yaw frame. Wheel-legged robots turn the
+                        # other way round than the legged ones.
+                        target = yaw_start + angle_rad * (1.0 if right_increases_yaw > 0 else -1.0)
+                        target_mapped = True
+                        if show_progress:
+                            print(
+                                "  [rotate] right "
+                                f"{'increases' if right_increases_yaw > 0 else 'decreases'} yaw"
+                                f" -> target mapped to {math.degrees(target):.2f}°"
+                            )
+
+                # Per-command overshoot in the yaw frame: positive in the commanded
+                # direction regardless of whether that direction is left or right.
+                cmd_yaw = abs(step) if (right_increases_yaw > 0) == go_right else -abs(step)
+                measured_bias = (delta - cmd_yaw) * (1.0 if cmd_yaw >= 0 else -1.0)
+                bias = measured_bias if not bias_n else 0.5 * bias + 0.5 * measured_bias
+                bias = _clamp(bias, -0.26, 0.26)
+                bias_n += 1
+
+                if last_abs_err is not None and abs_err >= last_abs_err - ROTATE_STALL_RAD:
+                    stalls += 1
+                    if stalls >= 2:
+                        return RotateResult(
+                            ok=False,
+                            target_rad=target,
+                            achieved_rad=yaw,
+                            error_rad=err,
+                            attempts=attempts,
+                            elapsed_s=time.monotonic() - t0,
+                            message=(
+                                "no progress after repeated corrections "
+                                f"(error {abs_err:.3f} rad): possible slip or rotation limit"
+                            ),
+                        )
+                else:
+                    stalls = 0
+                last_abs_err = abs_err
+
+                if show_progress:
+                    print(
+                        f"  [rotate] measured {math.degrees(delta):+.2f}°, "
+                        f"current {math.degrees(yaw):.2f}°, "
+                        f"remaining {math.degrees(target - yaw):+.2f}°"
+                    )
+        finally:
+            if prev_sr is not None:
+                try:
+                    self.set_speed_ratio(prev_sr)
+                except Exception:
+                    pass
 
     # =================================================================
     # Pose Blocks

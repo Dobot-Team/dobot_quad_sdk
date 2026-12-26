@@ -1,10 +1,43 @@
 # 更新日志
 
+## v1.4.0 — 高精度原地转向 & 文档优化
+
+### 新功能
+
+#### 高精度原地转向（`rotate_rad` / `rotate_deg` / `rotate_to`）
+
+高层接口（Python + C++）新增高精度原地转向（默认精度 **0.1 rad ≈ 5.73°**）。
+
+- `rotate_rad(angle_rad, ...)` — 相对转角（弧度，正值 = 右转/顺时针），支持多圈
+- `rotate_deg(angle_deg, ...)` — 同上，角度制
+- `rotate_to(target_rad, ...)` — 转到绝对朝向，走最短路径（多圈请用 `rotate_rad` / `rotate_deg`）
+- `get_yaw_rad()` — 当前偏航角（5 帧中位数），读不到返回 `None`
+- `RotateResult` — `ok`、`target_rad`、`achieved_rad`、`error_rad`、`delta_rad`、`attempts`、`elapsed_s`、`message`
+- 示例见 `high_level/python/examples/e8b_rotate_feedback.py`、`high_level/cpp/e13_rotate_closed_loop.cpp`
+
+### 变更
+
+- 既有接口未改动（`rotate()` / `rotate_left()` / `rotate_right()` / `circle()` / `rotate_walk()` 行为不变）；无 `.proto` 变更，高层 gRPC 接口未改动。
+- 原地转向的验收工具（矩阵 / 重复性 / 阶梯）移出 SDK 示例目录，放入 `utils/`；示例只保留用法演示。
+
+### DDS 中间件
+
+- `dist/` 由 `0.25.11` 更新到 `0.26.6`（`dds-middleware-with-thirdparty_0.26.6` 的 `amd64` / `arm64` deb 包，以及 `dds_middleware_python-0.26.6` 的 cp310 `x86_64` / `aarch64` wheel）。
+- **消息定义有变化**：`IMUState_` 新增 `bias_calibrated` 字段（type map 538 → 590 字节），`LowerState_` 随之变化（2720 → 2772）。因此 `0.26.6` 需要与配套的新版1.4.0固件一起使用；旧固件下订阅 `rt/lower/state` 会因类型不匹配**收不到数据**，那些机器请继续使用 `0.25.11`。
+
+### 文档
+
+- 高层 API 文档原地转向章节重写（中英）：参数表、错误对照表、C++ 示例、`delta_rad` 字段
+- `max_attempts` / `timeout` 说明改为**自动**（随角度放大）
+- 示例列表新增 E13 闭环原地转向示例；参数范围速查表补充对应行
+- 静态站点重新构建（`docs/site`）
+
 ## v1.3.0 — 腿灯控制、原子编舞动作及文档修复
 
 ### 新功能
 
 #### 高层腿灯控制
+
 用户现可通过高层 API 独立控制机器狗四条腿上的 RGB 灯。设置任一腿灯即覆盖机器狗内置灯光逻辑；调用 `reset_legs()` 后恢复默认灯光。
 
 - `set_legs_rgb(legs, color)` — 批量设置腿灯颜色（OFF、RED、ORANGE、YELLOW、GREEN、CYAN、BLUE、PURPLE、WHITE）
@@ -17,6 +50,7 @@
 腿灯标识：`Leg.FL`、`Leg.FR`、`Leg.RL`、`Leg.RR`。示例见 `high_level/python/examples/e11_led_control.py` / `high_level/cpp/e11_led_control.cpp`。
 
 #### 原子编舞动作（仅点足构型）
+
 新增八个编舞动作：`twirl_jump()`、`diag_step()`、`hop_step()`、`groove()`、`bounce()`、`body_wave()`、`hip_circle()`、`head_circle()`。各动作自动处理状态切换，完成后返回 `WALK` 模式。也可通过 `atomic_action("name")` 调用。
 
 #### 视频流获取（`robot.video`）
@@ -49,7 +83,6 @@
 - 新增**典型场景**页：可直接复制的示例（在电脑上实时看两路相机、把每帧交给自己的
   算法）
 - 高层 API 文档补充视频功能的头文件与链接说明（2.15 节）
-
 - 修复 README 中指向不存在 `doc/` 目录的损坏链接
 - 更新 README 项目结构以反映实际目录
 - 修正 API 文档中 balance 值范围和 rotate angle 范围以对齐代码实际限制

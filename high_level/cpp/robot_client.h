@@ -14,10 +14,12 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <grpcpp/grpcpp.h>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -156,6 +158,41 @@ inline float clamp_balance_duration(float d)
 inline float clamp_pose_duration(float d)
 {
     return std::max(1.0f, std::min(5.0f, d));
+}
+
+// ---------------------------------------------------------------------------
+// Closed-loop (accuracy-checked) in-place rotation
+// ---------------------------------------------------------------------------
+
+constexpr float kPi = 3.14159265358979323846f;
+
+constexpr float kRotateTolRad = 0.1f;            ///< default tolerance, 0.1 rad ~= 5.73 deg
+constexpr float kRotateSettleSeconds = 0.35f;    ///< settle after each command before measuring
+constexpr float kRotateTimeoutSeconds = 30.0f;   ///< default total timeout for one call
+constexpr int kRotateMaxAttempts = 4;            ///< default commands per call
+constexpr int kRotateYawSamples = 5;             ///< median filter depth for the yaw reading
+constexpr float kRotateYawIntervalSeconds = 0.02f;
+constexpr float kRotateMaxStepRad = 2.96705973f; ///< 170 deg per command
+constexpr float kRotateNoResponseRad = 1e-3f;    ///< below this the robot is considered stuck
+constexpr float kRotateStallRad = 0.005f;        ///< residual improvement needed to keep going
+
+/// Result of rotate_rad() / rotate_deg() / rotate_to().
+struct RotateResult
+{
+    bool ok = false;           ///< within tolerance
+    float target_rad = 0.0f;   ///< target heading used by the loop
+    float achieved_rad = 0.0f; ///< heading reached at the end
+    float error_rad = 0.0f;    ///< target - achieved (wrapped to (-pi, pi])
+    float delta_rad = 0.0f;    ///< actually rotated, relative to the start of the call
+    int attempts = 0;          ///< number of rotation commands sent
+    double elapsed_s = 0.0;    ///< wall time of the call
+    std::string message;       ///< "ok" on success, otherwise the reason
+};
+
+/// Wrap an angle to (-pi, pi].
+inline float wrap_pi_rad(float a)
+{
+    return std::atan2(std::sin(a), std::cos(a));
 }
 
 // ---------------------------------------------------------------------------
@@ -900,6 +937,76 @@ public:
         return walk_forward(distance_m, speed_ratio, show_progress);
     }
 
+    // ---------------------------------------------------------------------
+    // Rotation with angle feedback (closed loop, accuracy-checked)
+    // ---------------------------------------------------------------------
+
+    /// Current yaw (rad) as the median of several GetRobotState samples.
+    /// @param yaw_out   receives the yaw angle
+    /// @param samples   number of frames used for the median filter
+    /// @param interval  seconds between two samples
+    /// @return false when the telemetry is unavailable (no success / ori_body empty)
+    bool get_yaw_rad(float& yaw_out, int samples = kRotateYawSamples,
+        float interval = kRotateYawIntervalSeconds)
+    {
+        const int n = std::max(1, samples);
+        std::vector<float> values;
+        values.reserve(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            auto res = get_state();
+            if (!res.success() || res.robot_state().ori_body_size() < 3)
+                return false;
+            values.push_back(res.robot_state().ori_body(2));
+            if (interval > 0.0f && i + 1 < n)
+                std::this_thread::sleep_for(std::chrono::duration<float>(interval));
+        }
+        std::sort(values.begin(), values.end());
+        yaw_out = values[values.size() / 2];
+        return true;
+    }
+
+    /// Rotate in place by a relative angle (rad), correcting the residual until
+    /// |error| <= tol. Positive = clockwise (right), negative = counter-clockwise (left).
+    ///
+    /// Unlike rotate(), which only sends the command, this reads the yaw feedback,
+    /// measures the achieved angle after the robot settles and keeps correcting
+    /// with small steps. The command budget is derived from the angle, so
+    /// multi-turn rotations (|angle| > 2*pi) converge as well.
+    ///
+    /// @param angle_rad    relative angle, multi-turn allowed
+    /// @param tol          allowed error in rad (default 0.1 ~= 5.73 deg)
+    /// @param speed_ratio  [10, 100] for this call; -1 keeps the current value
+    /// @param settle       settle time after each command in seconds
+    /// @param max_attempts max commands; 0 = derived from the angle
+    /// @param timeout      total timeout in seconds; <= 0 = derived from the angle
+    RotateResult rotate_rad(float angle_rad, float tol = kRotateTolRad, int speed_ratio = -1,
+        float settle = kRotateSettleSeconds, int max_attempts = 0, float timeout = -1.0f,
+        bool show_progress = false)
+    {
+        return rotate_closed_loop_(angle_rad, false, tol, speed_ratio, settle, max_attempts, timeout,
+            show_progress);
+    }
+
+    /// Rotate in place by a relative angle (degrees). See rotate_rad().
+    RotateResult rotate_deg(float angle_deg, float tol = kRotateTolRad, int speed_ratio = -1,
+        float settle = kRotateSettleSeconds, int max_attempts = 0, float timeout = -1.0f,
+        bool show_progress = false)
+    {
+        return rotate_rad(angle_deg * kPi / 180.0f, tol, speed_ratio, settle, max_attempts, timeout,
+            show_progress);
+    }
+
+    /// Turn to an absolute heading (rad) along the shortest path.
+    /// Multi-turn targets are meaningless here (any heading has a single shortest
+    /// path); use rotate_rad()/rotate_deg() when you really want several turns.
+    RotateResult rotate_to(float target_rad, float tol = kRotateTolRad, int speed_ratio = -1,
+        float settle = kRotateSettleSeconds, int max_attempts = 0, float timeout = -1.0f,
+        bool show_progress = false)
+    {
+        return rotate_closed_loop_(target_rad, true, tol, speed_ratio, settle, max_attempts, timeout,
+            show_progress);
+    }
+
     /// Dynamic pose: composite sinusoidal sweep on all axes simultaneously.
     /// @param duration    Duration in seconds [1, 5].
     /// @param roll_deg    Roll target in degrees [-17.0, 17.0], 0 = no motion.
@@ -1181,6 +1288,211 @@ private:
             std::this_thread::sleep_for(std::chrono::duration<double>(delay_sec));
         }
         return ok;
+    }
+
+    // ---------------------------------------------------------------------
+    // Closed-loop rotation implementation
+    // ---------------------------------------------------------------------
+    RotateResult rotate_closed_loop_(float angle_rad, bool absolute, float tol, int speed_ratio,
+        float settle_s, int max_attempts, float timeout_s, bool show_progress)
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto elapsed = [&t0]() {
+            return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        };
+
+        RotateResult out;
+        float yaw = 0.0f;
+        if (!get_yaw_rad(yaw)) {
+            out.message = "no yaw feedback from GetRobotState; check the connection and the robot state";
+            out.elapsed_s = elapsed();
+            return out;
+        }
+        const float yaw_start = yaw;
+        const float tol_v = (std::fabs(tol) > 0.0f) ? std::fabs(tol) : kRotateTolRad;
+        const float settle = std::max(0.0f, settle_s);
+
+        // Budget: one command per step of at most 170 deg, plus corrections.
+        // The legacy default of four commands cannot converge beyond ~+-340 deg,
+        // so the budget grows with the angle instead of being fixed.
+        const int segments
+            = std::max(1, static_cast<int>(std::ceil(std::fabs(angle_rad) / kRotateMaxStepRad)));
+        const int budget = (max_attempts > 0) ? max_attempts : std::max(kRotateMaxAttempts, segments + 2);
+        const double limit_s = (timeout_s > 0.0f)
+            ? static_cast<double>(timeout_s)
+            : std::max<double>(kRotateTimeoutSeconds, 20.0 * segments);
+
+        float target = absolute ? wrap_pi_rad(angle_rad) : (yaw + angle_rad);
+        out.target_rad = target;
+
+        // Restore the previous speed ratio on every exit path.
+        struct SpeedGuard
+        {
+            Client* self;
+            int prev;
+            bool active;
+            ~SpeedGuard()
+            {
+                if (active && prev > 0)
+                    self->set_speed_ratio(prev);
+            }
+        } sr_guard { this, speed_ratio_, false };
+        if (speed_ratio > 0) {
+            sr_guard.prev = speed_ratio_;
+            sr_guard.active = true;
+            set_speed_ratio(clamp_speed_ratio(speed_ratio));
+        }
+
+        int attempts = 0;
+        int stalls = 0;
+        float last_abs_err = -1.0f;
+        int sign = 0; // +1: right increases yaw, -1: right decreases yaw, 0: not learnt yet
+        float bias = 0.0f; // measured per-command overshoot (achieved - commanded, yaw frame)
+        int bias_n = 0;
+        bool target_mapped = false;
+        bool slowed_down = false;
+
+        auto finish = [&](bool ok, const std::string& message) {
+            out.ok = ok;
+            out.achieved_rad = yaw;
+            out.delta_rad = yaw - yaw_start;
+            out.attempts = attempts;
+            out.elapsed_s = elapsed();
+            out.message = message;
+            return out;
+        };
+        auto rad3 = [](float v) {
+            std::ostringstream os;
+            os.setf(std::ios::fixed);
+            os.precision(3);
+            os << v;
+            return os.str();
+        };
+        auto deg2 = [](float v) {
+            std::ostringstream os;
+            os.setf(std::ios::fixed);
+            os.precision(2);
+            os << (v * 180.0f / kPi);
+            return os.str();
+        };
+
+        for (;;) {
+            float err = target - yaw;
+            if (absolute)
+                err = wrap_pi_rad(err);
+            const float abs_err = std::fabs(err);
+            out.error_rad = err;
+
+            if (abs_err <= tol_v)
+                return finish(true, "ok");
+            if (attempts >= budget)
+                return finish(false, "not converged after " + std::to_string(budget) + " attempts (error "
+                        + rad3(abs_err) + " rad)");
+            if (elapsed() > limit_s)
+                return finish(false, "timeout after " + rad3(static_cast<float>(limit_s)) + "s (error "
+                        + rad3(abs_err) + " rad)");
+
+            // Pre-compensate the measured per-command overshoot: a command of
+            // `want` lands about `want + bias` (the overshoot is always in the
+            // commanded direction), so ask for `err` minus that overshoot.
+            float want = err - ((bias_n > 0) ? bias * (err >= 0.0f ? 1.0f : -1.0f) : 0.0f);
+            if (std::fabs(want) < 1.0f * kPi / 180.0f && abs_err > tol_v) {
+                // The compensated request collapsed to ~0: still make a minimal
+                // correction at low speed instead of sending a no-op command.
+                want = (err >= 0.0f ? 1.0f : -1.0f) * kPi / 180.0f;
+            }
+            // The first command only learns the sign convention, so keep it below
+            // 90 deg: a step that ends up beyond 180 deg (overshoot included) would
+            // wrap and teach the loop the wrong direction.
+            const float step_cap = (sign == 0) ? (kPi / 2.0f) : kRotateMaxStepRad;
+            const float step = std::max(-step_cap, std::min(step_cap, want));
+            const bool go_right = (sign == 0) ? (step > 0.0f) : ((step > 0.0f) == (sign > 0));
+            const float step_deg = std::fabs(step) * 180.0f / kPi;
+
+            // The overshoot grows with speed: use the slowest ratio for the final
+            // approach, otherwise small corrections land ~6-8 deg off as well.
+            if (!slowed_down && step_deg < 20.0f) {
+                slowed_down = true;
+                if (speed_ratio_ > 10)
+                    set_speed_ratio(10);
+            }
+
+            if (show_progress) {
+                std::cout << "  [rotate] #" << (attempts + 1) << (go_right ? " right " : " left ") << deg2(step)
+                          << " deg (target " << deg2(target) << ", current " << deg2(yaw) << ", error "
+                          << deg2(err) << ")" << std::endl;
+            }
+
+            if (!rotate(go_right ? 1 : 0, step_deg, false))
+                return finish(false,
+                    "rotation command rejected (make sure the robot is in a state that allows rotation)");
+            ++attempts;
+
+            if (settle > 0.0f)
+                std::this_thread::sleep_for(std::chrono::duration<float>(settle));
+
+            float yaw_new = 0.0f;
+            if (!get_yaw_rad(yaw_new))
+                return finish(false, "lost yaw feedback after the rotation");
+            float delta = wrap_pi_rad(yaw_new - yaw);
+
+            // A jump far larger than the command means the estimate moved under us
+            // (odometry reset, slip, state transition). Re-read once, then abort.
+            const float allowed = std::fabs(step) + 0.35f; // command + 20 deg
+            if (std::fabs(delta) > allowed) {
+                std::this_thread::sleep_for(std::chrono::duration<float>(settle > 0.0f ? settle : 0.2f));
+                float yaw_retry = 0.0f;
+                if (get_yaw_rad(yaw_retry))
+                    delta = wrap_pi_rad(yaw_retry - yaw);
+                if (std::fabs(delta) > allowed)
+                    return finish(false, "yaw jumped " + deg2(delta) + " deg for a " + deg2(step)
+                            + " deg command: odometry reset or slip, aborting");
+            }
+            yaw += delta;
+
+            if (std::fabs(yaw - yaw_start) > std::fabs(angle_rad) + 1.5707963f)
+                return finish(false, "rotation exceeded the request by more than 90 deg, aborting");
+
+            if (sign == 0) {
+                if (std::fabs(delta) < kRotateNoResponseRad)
+                    return finish(false, "robot did not rotate (yaw unchanged): check the FSM state, e-stop and "
+                                         "obstacle avoidance");
+                // Learn the sign convention instead of assuming one.
+                sign = ((delta > 0.0f) == go_right) ? 1 : -1;
+                if (!absolute && !target_mapped) {
+                    // The API sign is physical (positive = right/clockwise): map it
+                    // into this robot's yaw frame. Wheel-legged robots turn the other
+                    // way round than the legged ones, so an unmapped target would
+                    // send them in the opposite direction.
+                    target = yaw_start + angle_rad * (sign > 0 ? 1.0f : -1.0f);
+                    out.target_rad = target;
+                    target_mapped = true;
+                    if (show_progress)
+                        std::cout << "  [rotate] right " << (sign > 0 ? "increases" : "decreases")
+                                  << " yaw -> target mapped to " << deg2(target) << " deg" << std::endl;
+                }
+            }
+
+            // Per-command overshoot in the yaw frame: positive in the commanded
+            // direction regardless of whether that direction is left or right.
+            const float cmd_yaw = ((sign > 0) == go_right) ? std::fabs(step) : -std::fabs(step);
+            const float b = (delta - cmd_yaw) * (cmd_yaw >= 0.0f ? 1.0f : -1.0f);
+            bias = (bias_n == 0) ? b : 0.5f * bias + 0.5f * b;
+            bias = std::max(-0.26f, std::min(0.26f, bias));
+            ++bias_n;
+            if (show_progress)
+                std::cout << "  [rotate] measured " << deg2(delta) << " deg, bias now " << deg2(bias)
+                          << " deg" << std::endl;
+
+            if (last_abs_err >= 0.0f && abs_err >= last_abs_err - kRotateStallRad) {
+                if (++stalls >= 2)
+                    return finish(false,
+                        "no progress after repeated corrections: possible slip or rotation limit");
+            } else {
+                stalls = 0;
+            }
+            last_abs_err = abs_err;
+        }
     }
 
     int validate_non_negative_duration_(int duration_sec, const std::string& name) const
