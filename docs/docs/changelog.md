@@ -1,5 +1,50 @@
 # Changelog
 
+## v1.4.0 — High-Precision In-Place Rotation & Documentation Refresh
+
+### New Features
+
+#### High-Precision In-Place Rotation (`rotate_rad` / `rotate_deg` / `rotate_to`)
+
+New high-level API in Python and C++ for higher-precision in-place rotation
+(default tolerance **0.1 rad ≈ 5.73°**).
+
+- `rotate_rad(angle_rad, ...)` — relative turn in radians (positive = right/CW), multi-turn allowed
+- `rotate_deg(angle_deg, ...)` — same, in degrees
+- `rotate_to(target_rad, ...)` — absolute heading, shortest path (multi-turn targets are meaningless here — use `rotate_rad` / `rotate_deg`)
+- `get_yaw_rad()` — current yaw (median of 5 samples), `None` if telemetry is unavailable
+- `RotateResult` — `ok`, `target_rad`, `achieved_rad`, `error_rad`, `delta_rad`, `attempts`, `elapsed_s`, `message`
+- See the examples: `high_level/python/examples/e8b_rotate_feedback.py`,
+  `high_level/cpp/e13_rotate_closed_loop.cpp`
+
+### Changes
+
+- No existing interface changed (`rotate()` / `rotate_left()` / `rotate_right()` /
+  `circle()` / `rotate_walk()` behave as before). No `.proto` change; the
+  high-level gRPC interface is untouched.
+- Rotation acceptance tooling (matrix / repeatability / ladder) moved out of the
+  SDK examples into `utils/`; the examples only contain usage demos.
+
+### DDS Middleware
+
+- `dist/` updated from `0.25.11` to `0.26.6`
+  (`dds-middleware-with-thirdparty_0.26.6` for `amd64` / `arm64`, plus
+  `dds_middleware_python-0.26.6` cp310 wheels for `x86_64` / `aarch64`).
+- **Message definitions changed**: `IMUState_` gained `bias_calibrated`
+  (type map 538 -> 590 bytes) and `LowerState_` follows (2720 -> 2772), so
+  `0.26.6` must be paired with the matching v1.4.0 firmware. On an older firmware
+  `rt/lower/state` fails type matching and delivers **no data** — keep `0.25.11`
+  for those robots.
+
+### Documentation
+
+- High-level API reference, in-place rotation section rewritten (EN + ZH):
+  parameter table, error-message table, C++ samples, `delta_rad` field
+- Documented `max_attempts` / `timeout` as **auto** (scaled with the angle)
+- Added the E13 closed-loop rotation example to the example list; parameter
+  quick reference updated
+- Static site rebuilt (`docs/site`)
+
 ## v1.3.0 — LED Control, Atomic Choreography Actions & Doc Fixes
 
 ### New Features

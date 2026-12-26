@@ -397,6 +397,7 @@ Get raw IMU (Inertial Measurement Unit) data directly from the low level, includ
 | `gyroscope`     | float[3] | rad/s | Gyroscope angular velocity [x, y, z] |
 | `accelerometer` | float[3] | m/s²  | Accelerometer [x, y, z]              |
 | `rpy`           | float[3] | rad   | Euler angles [roll, pitch, yaw]      |
+| `bias_calibrated` | uint8  | -     | IMU bias calibration flag (0/1, since v0.26.6) |
 
 #### Sample Code
 
