@@ -121,5 +121,16 @@ target_link_libraries(e11_led_control PRIVATE proto_lib)
 add_executable(e12_video_stream e12_video_stream.cpp)
 target_link_libraries(e12_video_stream PRIVATE proto_lib Threads::Threads)
 
+# ---------------------------------------------------------------------------
+# Closed-loop in-place rotation (accuracy-checked)
+#
+#   e13 - usage demo: rotate_deg / rotate_rad / rotate_to with feedback
+#
+# Acceptance runs (matrix / repeatability / granularity ladder) are internal
+# tooling and live outside the SDK examples: utils/rotate_acceptance_cpp.cpp
+# ---------------------------------------------------------------------------
+add_executable(e13_rotate_closed_loop e13_rotate_closed_loop.cpp)
+target_link_libraries(e13_rotate_closed_loop PRIVATE proto_lib Threads::Threads)
+
 add_executable(kill_robot kill_robot.cpp)
 target_link_libraries(kill_robot PRIVATE proto_lib)
